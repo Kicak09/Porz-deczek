@@ -6,6 +6,9 @@ public struct FileInfo {
     public var mod: String          // RRRR-MM-DD
     public var zrodlaIds: Set<String>
     public var zrodloNazwa: String
+    public init(nazwa: String, roz: String, mod: String, zrodlaIds: Set<String>, zrodloNazwa: String) {
+        self.nazwa = nazwa; self.roz = roz; self.mod = mod; self.zrodlaIds = zrodlaIds; self.zrodloNazwa = zrodloNazwa
+    }
 }
 
 public struct CompiledRule {
