@@ -1,0 +1,72 @@
+# Porządek — bezpieczne porządkowanie plików
+
+Lokalna aplikacja (Python 3.10+, wyłącznie biblioteka standardowa) do porządkowania dysku w 4 krokach:
+
+1. **Skan (tylko odczyt)**: zapisuje zwięzły `skan.json` z „wizytówkami” folderów. Czyta wyłącznie metadane, więc nie pobiera plików „tylko online” z OneDrive, iCloud ani Google Drive.
+2. **Analiza AI**: wysyłasz `skan.json` do czatu z AI razem z promptem z przycisku **„Kopiuj prompt dla AI”**. AI zwraca `plan.json`.
+3. **Podgląd i korekta**: wczytujesz plan i oglądasz tabelę „stara ścieżka → nowa ścieżka”. Możesz zmienić decyzję lub cel dowolnej pozycji.
+4. **Wykonanie i cofanie**: pliki są przenoszone bezpiecznie, a dziennik `historia/undo_….json` pozwala cofnąć operację jednym kliknięciem.
+
+Działa w 100% lokalnie. Interfejs otwiera się w przeglądarce pod `127.0.0.1` i jest chroniony losowym tokenem.
+
+## Uruchomienie
+
+| System | Jak |
+|---|---|
+| Windows, wersja .exe | Pobierz `Porzadek-Windows.zip` z zakładki **Actions** (artefakt) lub **Releases**, rozpakuj i uruchom `Porzadek.exe`. Opcjonalnie: `instalator\instaluj_windows.bat` utworzy skrót na Pulpicie i w menu Start. |
+| Windows z Pythonem | Dwuklik `Uruchom_Porzadek.bat` |
+| macOS | Dwuklik `Uruchom_Porzadek.command` (za pierwszym razem: prawy klik → Otwórz) |
+| Dowolny system | `python uruchom.py` (opcje: `--port 8765`, `--bez-przegladarki`, `--dane ŚCIEŻKA`) |
+
+Dane aplikacji (skany, plany, historia, piaskownica) trafiają do `dane/` obok programu. W wersji .exe trafiają do `%LOCALAPPDATA%\Porzadek` (Windows) lub `~/Library/Application Support/Porzadek` (macOS).
+
+**Zacznij od przycisku „Piaskownica”.** Tworzy on atrapy plików (bałagan, sesję RAW/JPG, folder z `_NIE_RUSZAJ.txt`, projekt kodu) i przykładowy plan, więc całą pętlę Skan → Plan → Wykonaj → Cofnij przećwiczysz bez dotykania prawdziwych plików.
+
+## Gwarancje bezpieczeństwa
+
+- **Nic nie jest usuwane.** Kod nie zawiera `os.remove`, `shutil.rmtree` ani `shutil.move` dla plików użytkownika. Pilnuje tego test `TestStraznik`. Jedyny wyjątek przy cofaniu: `rmdir` **pustych** folderów, które aplikacja sama utworzyła.
+- **Nic nie jest nadpisywane.** Każde przeniesienie to atomowe `rename` bez nadpisania (`renamex_np(RENAME_EXCL)` na macOS, `renameat2(NOREPLACE)` na Linuksie, `MoveFileExW` bez `REPLACE_EXISTING` na Windows). Przy kolizji nazwy dostaje sufiks `nazwa (1).ext`. Foldery nigdy nie są scalane.
+- **Inny dysk**: kopia do pliku tymczasowego, weryfikacja liczby plików i bajtów, potem zmiana nazwy na docelową. Oryginał trafia do `_DO_PRZEJRZENIA/_ORYGINALY_PO_KOPII/<operacja>/` na **tym samym** dysku, a usunąć go możesz tylko Ty.
+- **Puste foldery po ROZPAKUJ** są przenoszone do `_DO_PRZEJRZENIA/_PUSTE_FOLDERY/`.
+- **Chmura**: przeniesienie pliku „tylko online” poza jego dysk chmurowy wymusiłoby pobranie, dlatego jest domyślnie zablokowane. Odblokujesz je ręcznie dla wybranej pozycji albo w Ustawieniach.
+- **Kłódka** `_NIE_RUSZAJ.txt`: folder zostaje na miejscu. Odblokowanie wymaga wpisania słowa `ODBLOKUJ` w UI i nie da się go zapisać w pliku planu.
+- **Wysoka ochrona** (RAW/JPG, pliki projektów, `.git`/`package.json`, jednorodne daty): `ROZPAKUJ` jest zablokowane.
+- **Plan od AI** jest ściśle walidowany: tylko ID ze skanu, tylko ścieżki względne wewnątrz katalogu bazowego, bez `..`, bez liter dysków, bez nazw zastrzeżonych w Windows. Przy literówkach aplikacja podpowiada „czy chodziło o…”.
+- **Podgląd = wykonanie.** Wykonawca wykonuje dokładnie listę z podglądu, a zgodność pilnuje hash. Przed każdym krokiem źródło jest sprawdzane ponownie; jeśli się zmieniło, krok jest pomijany jako NIEAKTUALNY.
+- **Odporność na przerwanie.** Dziennik jest zapisywany z wyprzedzeniem (`fsync` po każdym kroku). Po awarii aplikacja przy starcie odtwarza stan i pozwala cofnąć operację.
+- **Zablokowane pliki** (otwarte w innym programie) są ponawiane 3 razy, a potem pomijane z opisem błędu.
+- **Windows**: długie ścieżki (`\\?\`), polskie znaki, JSON w UTF-8 (także z BOM).
+
+## Cofanie
+
+W zakładce **Historia i cofanie**:
+- **Cofnij tę operację**: odwraca przeniesienia w odwrotnej kolejności. Najpierw pokazuje podgląd przeszkód.
+- **Przywróć stan sprzed tej operacji**: cofa wskazaną operację i wszystkie późniejsze, od najnowszej.
+- Jeśli oryginalne miejsce jest zajęte, plik wraca jako `nazwa (przywrócony).ext`. Nic nie jest nadpisywane.
+
+## Formaty plików
+
+- `skan.json` (`format: porzadek.skan`): `korzenie[]`, `foldery[]` (wizytówki: `id`, `sciezka`, `pliki_lacznie`, `rozszerzenia`, `daty`, `przyklady`, `sygnaly`, `ochrona`, `tylko_online`), `luzne_pliki[]`. Foldery oznaczone jako prywatne nie zawierają nazw plików.
+- `plan.json` (`format: porzadek.plan`): `foldery[]` z decyzjami `ZOSTAW` / `PRZENIES_W_CALOSCI` / `ROZPAKUJ`, `reguly[]` dla luźnych plików (rozszerzenia, słowa, regex, daty → cel ze zmiennymi `{rok}`, `{miesiac}`, `{roz}`, `{zrodlo}`), `domyslnie_dla_luznych`, `wyjatki_plikow[]`. Pełny schemat zawiera prompt z przycisku „Kopiuj prompt dla AI”.
+- `undo_RRRR-MM-DD_HH-MM-SS.json` (`format: porzadek.undo`): `kroki[]` (`MKDIR`, `PRZENIESIENIE`, `PUSTY_FOLDER`; `metoda`: `RENAME` lub `KOPIA_MIEDZYDYSKOWA`; odcisk pliku; statusy), `cofniecia[]`.
+
+## Architektura
+
+```
+porzadek/
+  fsutil.py      jedyne miejsce dotykające FS: rename bez nadpisania, długie ścieżki, chmura
+  scanner.py     skan tylko do odczytu, wizytówki folderów
+  heuristics.py  sygnały ochrony (kłódka, RAW/JPG, projekty, jednorodność)
+  schemas.py     walidacja plan.json
+  rules.py       silnik reguł
+  planner.py     plan → jedna lista operacji (Dry Run), kolizje, blokady
+  executor.py    wykonawca
+  journal.py     dziennik write-ahead + odtwarzanie po awarii
+  undo.py        cofanie i „przywróć stan sprzed”
+  sandbox.py     piaskownica
+  server.py      http.server na 127.0.0.1 (token, kontrola Host/Origin, CSP)
+  web/           interfejs (czysty HTML/CSS/JS, ciemny motyw)
+tests/           python -m unittest discover -s tests -v
+```
+
+Na każdym pushu GitHub Actions uruchamia testy na Windows, macOS i Linuksie (Python 3.10 i 3.13) i buduje `Porzadek.exe` oraz wersję dla macOS. Tag `v*` tworzy Release z gotowymi paczkami.

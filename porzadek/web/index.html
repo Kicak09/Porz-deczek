@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="porzadek-token" content="__TOKEN__">
+<title>Porządek — bezpieczne porządkowanie plików</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">▦</span>
+    <div>
+      <h1>Porządek</h1>
+      <p class="sub">Skan → Plan → Podgląd → Wykonanie → Cofnięcie · v__VERSION__ · działa w 100% lokalnie</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <button id="btn-prompt" class="btn ghost" title="Kopiuje instrukcję ze schematem plan.json">Kopiuj prompt dla AI</button>
+    <button id="btn-sandbox" class="btn ghost" title="Tworzy atrapy plików i przykładowy plan w bezpiecznym folderze">Piaskownica</button>
+  </div>
+</header>
+
+<div id="job" class="job hidden" role="status" aria-live="polite">
+  <div class="job-row"><strong id="job-title">Zadanie</strong><span id="job-text" class="mono muted"></span>
+    <button id="job-cancel" class="btn small danger-ghost">Przerwij</button></div>
+  <div class="bar"><div id="job-bar"></div></div>
+</div>
+
+<div id="notices"></div>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="skan" role="tab">1 · Skan</button>
+  <button class="tab" data-tab="plan" role="tab">2 · Plan i podgląd</button>
+  <button class="tab" data-tab="historia" role="tab">3 · Historia i cofanie</button>
+  <button class="tab" data-tab="ustawienia" role="tab">Ustawienia</button>
+</nav>
+
+<main>
+<!-- ============================ SKAN ============================ -->
+<section id="tab-skan" class="panel">
+  <div class="card">
+    <h2>Foldery do skanowania</h2>
+    <p class="muted">Skaner czyta tylko metadane (nazwy, rozmiary, daty). Nie otwiera plików, więc nie pobiera plików „tylko online” z OneDrive ani iCloud.
+      <b>Strefa bałaganu</b> (np. Pobrane, Pulpit) = luźne pliki trafią na listę do reguł. <b>Prywatny</b> = nazwy plików nie trafią do AI.</p>
+    <div id="roots" class="roots"></div>
+    <div class="row gap">
+      <input id="root-input" class="grow mono" placeholder="Wklej ścieżkę, np. C:/Users/Ja/Downloads">
+      <button id="root-add" class="btn">Dodaj</button>
+      <button id="root-browse" class="btn ghost">Przeglądaj…</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Katalog bazowy (cel porządku)</h2>
+    <p class="muted">Tu powstanie struktura 00_INBOX … 99_ARCHIWUM. Zalecany dysk lokalny. Ten katalog jest pomijany podczas skanowania.</p>
+    <div class="row gap">
+      <input id="cel" class="grow mono" placeholder="np. D:/PORZADEK">
+      <button id="cel-browse" class="btn ghost">Przeglądaj…</button>
+    </div>
+  </div>
+  <div class="row gap end">
+    <button id="btn-scan" class="btn primary">Skanuj (tylko odczyt)</button>
+  </div>
+  <div id="scan-result"></div>
+  <div class="card">
+    <h2>Poprzednie skany</h2>
+    <div id="scans"></div>
+  </div>
+</section>
+
+<!-- ============================ PLAN ============================ -->
+<section id="tab-plan" class="panel hidden">
+  <div class="card">
+    <h2>Wczytaj plan.json od AI</h2>
+    <div class="row gap wrap">
+      <label class="btn ghost file">Wybierz plik…<input id="plan-file" type="file" accept=".json,application/json"></label>
+      <span class="muted">albo wklej treść odpowiedzi AI (bloki ```json są akceptowane):</span>
+    </div>
+    <textarea id="plan-text" class="mono" rows="5" placeholder='{"format": "porzadek.plan", ...}'></textarea>
+    <div class="row gap end"><button id="plan-load" class="btn primary">Wczytaj i sprawdź</button></div>
+  </div>
+  <div id="plan-errors"></div>
+  <div id="plan-view" class="hidden">
+    <div class="card">
+      <div class="row space wrap gap">
+        <div id="plan-stats" class="chips"></div>
+        <div class="row gap">
+          <button id="plan-save" class="btn ghost">Zapisz poprawiony plan</button>
+          <a id="plan-download" class="btn ghost" href="#">Pobierz plan</a>
+          <button id="plan-exec" class="btn primary">Wykonaj…</button>
+        </div>
+      </div>
+      <div class="row gap wrap filters">
+        <input id="f-search" class="grow" placeholder="Szukaj w ścieżkach…">
+        <select id="f-status"><option value="">Każdy status</option></select>
+        <select id="f-dec"><option value="">Każda decyzja</option></select>
+        <select id="f-typ"><option value="">Foldery i pliki</option><option value="folder">Tylko foldery</option><option value="plik">Tylko pliki</option></select>
+        <label class="chk"><input id="f-kol" type="checkbox"> tylko kolizje</label>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="grid">
+        <thead><tr><th>Status</th><th>Element</th><th>Decyzja</th><th>Cel (względny)</th><th>Stara ścieżka → nowa ścieżka</th><th>Uwagi</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="row space pager"><span id="pg-info" class="muted"></span>
+      <div class="row gap"><button id="pg-prev" class="btn small ghost">‹ Poprzednie</button><button id="pg-next" class="btn small ghost">Następne ›</button></div></div>
+  </div>
+</section>
+
+<!-- ============================ HISTORIA ============================ -->
+<section id="tab-historia" class="panel hidden">
+  <div class="card">
+    <h2>Wykonane operacje</h2>
+    <p class="muted">Każda operacja ma dziennik <span class="mono">historia/undo_….json</span> zapisywany po każdym kroku.
+      „Cofnij” odwraca jedną operację. „Przywróć stan sprzed” cofa ją i wszystkie późniejsze, od najnowszej.
+      Nic nie jest nadpisywane: jeśli miejsce jest zajęte, plik wraca jako „nazwa (przywrócony)”.</p>
+    <div id="history"></div>
+  </div>
+  <div id="undo-preview"></div>
+</section>
+
+<!-- ============================ USTAWIENIA ============================ -->
+<section id="tab-ustawienia" class="panel hidden">
+  <div class="card">
+    <h2>Struktura główna</h2>
+    <p class="muted">Jeden folder w wierszu. Pierwszy człon każdego celu w planie musi być jednym z nich.</p>
+    <textarea id="s-struktura" class="mono" rows="10"></textarea>
+  </div>
+  <div class="card">
+    <h2>Foldery prywatne</h2>
+    <p class="muted">Jedna ścieżka w wierszu. Skan przekazywany do AI nie zawiera nazw plików z tych folderów (nazwy folderów pozostają widoczne).</p>
+    <textarea id="s-prywatne" class="mono" rows="4"></textarea>
+  </div>
+  <div class="card">
+    <h2>Chmura i limity</h2>
+    <label class="chk"><input id="s-cloud" type="checkbox"> Pozwalaj przenosić pliki „tylko online” poza ich dysk chmurowy (wymusza pobranie plików)</label>
+    <div class="row gap wrap">
+      <label>Maks. głębokość wizytówek <input id="s-depth" type="number" min="1" max="30"></label>
+      <label>Maks. liczba wizytówek <input id="s-cards" type="number" min="10" max="100000"></label>
+      <label>Maks. luźnych plików na liście <input id="s-loose" type="number" min="10" max="100000"></label>
+    </div>
+  </div>
+  <div class="row gap end"><button id="s-save" class="btn primary">Zapisz ustawienia</button></div>
+  <p class="muted">Dane aplikacji: <span id="s-data" class="mono"></span></p>
+</section>
+</main>
+
+<!-- ============================ MODAL ============================ -->
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <div class="row space"><h2 id="modal-title"></h2><button id="modal-x" class="btn small ghost" aria-label="Zamknij">✕</button></div>
+    <div id="modal-body"></div>
+    <div id="modal-actions" class="row gap end"></div>
+  </div>
+</div>
+<div id="toast" class="toast hidden"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

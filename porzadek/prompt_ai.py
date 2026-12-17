@@ -1,0 +1,68 @@
+"""Gotowa instrukcja dla zewnętrznego AI (przycisk „Kopiuj prompt dla AI”)."""
+from __future__ import annotations
+
+PROMPT = """Jesteś asystentem porządkującym pliki. W załączniku jest plik skan.json z aplikacji „Porządek”.
+Zawiera WIZYTÓWKI folderów (nie pełną listę plików) i listę luźnych plików ze stref bałaganu.
+Twoje zadanie: zwróć WYŁĄCZNIE poprawny JSON plan.json (bez komentarzy i tekstu wokół).
+
+KIM JESTEM: łączę studia, prowadzenie warsztatów, działalność twórczą, gromadzenie literatury i fotografię.
+
+STRUKTURA DOCELOWA (pierwszy człon każdego „cel” MUSI być jednym z nich):
+{struktura}
+
+ZASADY BEZPIECZEŃSTWA:
+1. Foldery z "ochrona": "KLODKA" → zawsze "ZOSTAW".
+2. Foldery z "ochrona": "WYSOKA" (sesje RAW/JPG, projekty, kod) → nigdy "ROZPAKUJ"; najwyżej "PRZENIES_W_CALOSCI".
+3. W razie wątpliwości wybierz "PRZENIES_W_CALOSCI" (folder przenoszony jako nietknięta paczka)
+   albo "ZOSTAW". "ROZPAKUJ" tylko dla oczywistego bałaganu (mieszanina niepowiązanych plików).
+4. Nie dawaj decyzji podfolderom folderu przenoszonego w całości lub zostawianego.
+   Podfoldery folderu "ROZPAKUJ" mogą (i powinny) mieć własne decyzje; bez decyzji zostają na miejscu.
+5. Nic nie jest usuwane — zamiast „do kosza” użyj celu "_DO_PRZEJRZENIA/...".
+6. Używaj WYŁĄCZNIE identyfikatorów ze skanu (F0001, P0001, K1). Nie wymyślaj ID.
+7. Ścieżki "cel" są WZGLĘDNE wobec katalogu bazowego, z ukośnikiem "/", bez "..", bez liter dysków,
+   bez znaków <>:"|?*.
+
+SCHEMAT plan.json:
+{{
+  "format": "porzadek.plan",
+  "wersja": 1,
+  "skan_id": "<skopiuj skan_id ze skanu>",
+  "opis": "<krótki opis planu>",
+  "foldery": [
+    {{"id": "F0012", "sciezka": "<dokładnie jak w skanie>", "decyzja": "PRZENIES_W_CALOSCI",
+      "cel": "50_FOTOGRAFIA/2023/2023-05_Nazwa_sesji", "uzasadnienie": "krótko dlaczego"}},
+    {{"id": "F0003", "sciezka": "...", "decyzja": "ROZPAKUJ", "uzasadnienie": "..."}},
+    {{"id": "F0007", "sciezka": "...", "decyzja": "ZOSTAW"}}
+  ],
+  "reguly": [
+    {{"id": "R1", "nazwa": "Faktury",
+      "gdy": {{"zrodla": ["K1"], "rozszerzenia": [".pdf"], "slowa": ["faktura", "rachunek"],
+              "regex": null, "mod_od": "2024-01-01", "mod_do": null}},
+      "cel": "60_ADMIN_PRYWATNE/Faktury/{{rok}}"}}
+  ],
+  "domyslnie_dla_luznych": "00_INBOX/{{zrodlo}}",
+  "wyjatki_plikow": [
+    {{"id": "P0017", "decyzja": "PRZENIES", "cel": "60_ADMIN_PRYWATNE/Umowy", "uzasadnienie": "..."}},
+    {{"id": "P0021", "decyzja": "ZOSTAW"}}
+  ]
+}}
+
+ZNACZENIE PÓL:
+- foldery[].decyzja: "ZOSTAW" | "PRZENIES_W_CALOSCI" | "ROZPAKUJ".
+  Dla PRZENIES_W_CALOSCI "cel" to PEŁNA NOWA ŚCIEŻKA folderu (łącznie z jego nazwą, min. 2 poziomy).
+- reguly: dotyczą luźnych plików (z "luzne_pliki" oraz plików leżących bezpośrednio w folderach ROZPAKUJ).
+  Sprawdzane po kolei — wygrywa PIERWSZA pasująca. Wszystkie podane warunki muszą być spełnione.
+  "zrodla": ID korzeni (K…) lub folderów (F…); "slowa": fragmenty nazwy (bez wielkości liter i polskich znaków);
+  "regex": opcjonalny (rozróżnia wielkość liter; dodaj (?i) by ignorować), maks. 200 znaków;
+  "mod_od"/"mod_do": daty RRRR-MM-DD. "cel" reguły to FOLDER docelowy (nazwa pliku zostaje).
+  Zmienne w celu: {{rok}}, {{miesiac}}, {{roz}}, {{zrodlo}} (rok/miesiąc z daty modyfikacji, zrodlo = nazwa folderu źródłowego).
+- domyslnie_dla_luznych: cel dla plików bez pasującej reguły albo "ZOSTAW".
+- wyjatki_plikow: decyzje dla pojedynczych plików (mają pierwszeństwo przed regułami);
+  "decyzja": "PRZENIES" (wymaga "cel" = folder) lub "ZOSTAW".
+
+Nie używaj żadnych innych pól. Zwróć tylko JSON.
+"""
+
+
+def build(struktura: list[str]) -> str:
+    return PROMPT.format(struktura="\n".join(f"- {s}" for s in struktura))
