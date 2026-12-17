@@ -47,3 +47,24 @@ targets:
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
         ENABLE_BITCODE: NO
+  PorzadekMobileUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: PorzadekMobile
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: pl.porzadek.mobile.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: PorzadekMobile
+        SWIFT_VERSION: "5.0"
+schemes:
+  PorzadekMobile:
+    build:
+      targets:
+        PorzadekMobile: all
+        PorzadekMobileUITests: [test]
+    test:
+      targets:
+        - PorzadekMobileUITests
