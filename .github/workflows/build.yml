@@ -63,6 +63,34 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" instalator\porzadek.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Compress-Archive -Path dist\Porzadek\* -DestinationPath "dist\Porzadek-Windows-przenosny-$v.zip"
+      - name: Test instalatora (cicha instalacja, skróty, uruchomienie)
+        shell: pwsh
+        run: |
+          $v = $env:WERSJA
+          $log = "$env:RUNNER_TEMP\inno.log"
+          $p = Start-Process -FilePath "dist\Porzadek-Instalator-$v.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/LOG=$log" -Wait -PassThru
+          Get-Content $log -Tail 30
+          if ($p.ExitCode -ne 0) { Write-Error "Instalator zwrocil kod $($p.ExitCode)"; exit 1 }
+          $app = "$env:LOCALAPPDATA\Programs\Porzadek\Porzadek.exe"
+          if (-not (Test-Path $app)) { Write-Error "Brak $app"; exit 1 }
+          $desk = [Environment]::GetFolderPath("Desktop")
+          $start = [Environment]::GetFolderPath("Programs")
+          Get-ChildItem $desk, $start -Filter "*.lnk" | ForEach-Object { Write-Host "skrot: $($_.FullName)" }
+          if (-not (Get-ChildItem $desk -Filter "Porz*.lnk")) { Write-Error "Brak skrotu na Pulpicie"; exit 1 }
+          if (-not (Get-ChildItem $start -Filter "Porz*.lnk")) { Write-Error "Brak skrotu w menu Start"; exit 1 }
+          $sh = New-Object -ComObject WScript.Shell
+          $lnk = $sh.CreateShortcut((Get-ChildItem $desk -Filter "Porz*.lnk")[0].FullName)
+          Write-Host "skrot wskazuje: $($lnk.TargetPath)"
+          if ($lnk.TargetPath -ne $app) { Write-Error "Skrot wskazuje zly plik"; exit 1 }
+          $r = Start-Process -FilePath $app -ArgumentList "--bez-przegladarki","--port","8798","--dane","$env:RUNNER_TEMP\dane2" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 500
+            try { $h = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:8798/static/style.css"; if ($h.StatusCode -eq 200) { $ok = $true; break } } catch {}
+          }
+          Stop-Process -Id $r.Id -Force -ErrorAction SilentlyContinue
+          if (-not $ok) { Write-Error "Zainstalowany Porzadek.exe nie odpowiada"; exit 1 }
+          Write-Host "Instalator dziala: pliki, skroty i uruchomienie OK."
       - uses: actions/upload-artifact@v4
         with:
           name: Porzadek-Windows
