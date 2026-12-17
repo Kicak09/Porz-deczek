@@ -80,28 +80,36 @@ public enum Util {
         return q == a || q.hasPrefix(a + "/")
     }
 
-    static let reserved: Set<String> = Set(["CON", "PRN", "AUX", "NUL"])
-        .union((1...9).map { "COM\($0)" }).union((1...9).map { "LPT\($0)" })
-
     /// Sprawdza ścieżkę względną z planu. Zwraca opis problemu albo nil.
+    /// Tylko reguły, które naprawdę obowiązują na iPhonie/iPadzie (APFS): nazwy z końcową spacją,
+    /// kropką czy znakami „?:*” są tu dozwolone — użytkownicy takie foldery mają („Śpiewy ”).
     public static func relProblem(_ rel: String) -> String? {
         if rel.isEmpty { return "pusta ścieżka" }
         if rel.hasPrefix("/") || rel.hasPrefix("\\") { return "ścieżka musi być względna (bez „/” na początku)" }
         if rel.contains("\\") { return "używaj ukośnika „/”, nie „\\”" }
-        if rel.count > 2, Array(rel)[1] == ":" { return "bez liter dysków" }
         for part in rel.split(separator: "/", omittingEmptySubsequences: false) {
             let p = String(part)
             if p.isEmpty { return "pusty człon ścieżki („//”)" }
-            if p == "." || p == ".." { return "człony „.” i „..” są niedozwolone" }
-            if p.hasSuffix(" ") || p.hasSuffix(".") { return "nazwa „\(p)” nie może kończyć się spacją ani kropką" }
-            if p.rangeOfCharacter(from: CharacterSet(charactersIn: "<>:\"|?*")) != nil {
-                return "nazwa „\(p)” zawiera niedozwolony znak (<>:\"|?*)"
-            }
-            if p.unicodeScalars.contains(where: { $0.value < 32 }) { return "znak sterujący w nazwie" }
-            if reserved.contains(stem(p).uppercased()) { return "„\(p)” to zarezerwowana nazwa" }
-            if p.utf8.count > 255 { return "nazwa dłuższa niż 255 bajtów" }
+            if let x = nameProblem(p) { return x }
         }
         return nil
+    }
+
+    /// Problem z pojedynczą nazwą pliku lub folderu (np. przy zmianie nazwy) albo nil.
+    public static func nameProblem(_ p: String) -> String? {
+        if p.trimmingCharacters(in: .whitespaces).isEmpty { return "pusta nazwa" }
+        if p.contains("/") { return "nazwa „\(p)” nie może zawierać „/”" }
+        if p == "." || p == ".." { return "człony „.” i „..” są niedozwolone" }
+        if p.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }) { return "znak sterujący w nazwie" }
+        if p.utf8.count > 255 { return "nazwa „\(p.prefix(40))…” jest dłuższa niż 255 bajtów" }
+        return nil
+    }
+
+    /// Nazwa podana przez użytkownika: bez spacji na brzegach, bez kropki na początku (plik byłby ukryty).
+    public static func cleanName(_ s: String) -> String {
+        var t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        while t.hasPrefix(".") { t.removeFirst() }
+        return t.trimmingCharacters(in: .whitespaces)
     }
 
     static let dayFmt: DateFormatter = {
@@ -133,7 +141,11 @@ public enum Util {
         let e = (name as NSString).pathExtension
         let s = e.isEmpty ? name : (name as NSString).deletingPathExtension
         let tag = label.map { n <= 1 ? "(\($0))" : "(\($0) \(n))" } ?? "(\(n))"
-        return e.isEmpty ? "\(s) \(tag)" : "\(s) \(tag).\(e)"
+        func make(_ st: String) -> String { e.isEmpty ? "\(st) \(tag)" : "\(st) \(tag).\(e)" }
+        // Nazwa w systemie plików ma najwyżej 255 bajtów — za długi rdzeń skracamy (po całych znakach).
+        var st = s
+        while make(st).utf8.count > 255 && !st.isEmpty { st.removeLast() }
+        return make(st)
     }
 
     /// Prosty, stabilny skrót (FNV-1a 64) — do wykrycia zmiany planu między podglądem a wykonaniem.

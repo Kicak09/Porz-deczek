@@ -32,10 +32,18 @@ public enum Compiler {
             var dec = d.decyzja, dst = d.cel, src = "plan"
             if ov.zostaw { dec = "ZOSTAW"; dst = nil; src = "ręcznie" }
             else if let oc = ov.cel, !oc.isEmpty { dec = "PRZENIES_W_CALOSCI"; dst = oc; src = "ręcznie" }
+            // Zmiana nazwy folderu: przy przenoszeniu — nowa nazwa w celu; gdy zostaje („zostaw” też) — w miejscu.
+            var renameProblem: String?, inPlace = false, newName: String?
+            if let n = ov.nazwa, !n.isEmpty, dec != "ROZPAKUJ" {
+                renameProblem = Util.nameProblem(n); newName = n; src = "ręcznie"
+                if dec == "PRZENIES_W_CALOSCI", let t = dst { dst = Util.join(Util.parent(t), n) }
+                else { dec = "PRZENIES_W_CALOSCI"; dst = Util.join(Util.parent(c.sciezka), n); inPlace = true }
+            }
             let e = fs.entry(c.sciezka)
             var op = Op(id: c.id, kind: .folder, src: c.sciezka, dst: dec == "PRZENIES_W_CALOSCI" ? dst : nil,
                         decyzja: dec, status: .ok, powod: d.uzasadnienie ?? "", zrodlo: src,
                         bajty: Int64(c.mb_lacznie * 1048576), mod: e?.mtime ?? 0)
+            op.nowaNazwa = newName
             switch dec {
             case "ZOSTAW": op.status = .zostaw
             case "ROZPAKUJ": op.status = .rozpakuj
@@ -56,8 +64,10 @@ public enum Compiler {
                 } else if dec == "ROZPAKUJ" && c.ochrona == "WYSOKA" && !ov.odblokuj {
                     op.status = .zablokowane; op.odblokowywalne = true
                     op.powod = "wysoka ochrona (\(c.sygnaly.joined(separator: ", "))) — rozpakowanie rozbiłoby całość; najwyżej przenieś w całości"
+                } else if let rp = renameProblem {
+                    op.status = .blad; op.powod = "nowa nazwa: \(rp)"
                 } else if dec == "PRZENIES_W_CALOSCI", let t = dst {
-                    if let p = celProblem(t, folder: true) { op.status = .blad; op.powod = p }
+                    if !inPlace, let p = celProblem(t, folder: true) { op.status = .blad; op.powod = p }
                     else if Util.within(t, c.sciezka) { op.status = .blad; op.powod = "cel leży wewnątrz przenoszonego folderu" }
                 }
             }
@@ -82,6 +92,9 @@ public enum Compiler {
         // Cele folderów: nie w środku innego przenoszonego folderu, bez kolizji.
         for i in folderOps.indices where folderOps[i].status == .ok {
             guard let t = folderOps[i].dst else { continue }
+            if t == folderOps[i].src {
+                folderOps[i].status = .zostaw; folderOps[i].dst = nil; folderOps[i].powod = "już ma tę nazwę"; continue
+            }
             if let m = movingFolders.first(where: { $0.id != folderOps[i].id && Util.within(t, $0.src) }) {
                 folderOps[i].status = .blad; folderOps[i].powod = "cel leży w folderze „\(m.src)”, który też jest przenoszony"
                 continue
@@ -94,7 +107,8 @@ public enum Compiler {
 
         // ---------- Pliki ----------
         struct Pending { var id: String; var dir: String; var name: String; var info: FileInfo; var e: FS.Entry
-            var cel: String?; var zrodlo: String; var powod: String; var manual: Bool }
+            var cel: String?; var zrodlo: String; var powod: String; var manual: Bool
+            var nazwa: String? = nil; var inPlace = false }
         var pending: [Pending] = []
         let exceptions = Dictionary(plan.wyjatki_plikow.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let rootName = scan.korzenie.first?.sciezka ?? "Pliki"
@@ -112,7 +126,14 @@ public enum Compiler {
                 let d = Decide.decide(info, rules, plan.domyslnie_dla_luznych)
                 cel = d.cel; zr = d.zrodlo
             }
-            pending.append(Pending(id: id, dir: dir, name: e.name, info: info, e: e, cel: cel, zrodlo: zr, powod: powod, manual: manual))
+            // Zmiana nazwy: plik jedzie zgodnie z decyzją, a jeśli zostaje — zmienia nazwę w miejscu.
+            var nazwa: String?, inPlace = false
+            if let ov = overrides[id], let n = ov.nazwa, !n.isEmpty {
+                nazwa = n; zr = "ręcznie"
+                if cel == nil { cel = dir; inPlace = true }
+            }
+            pending.append(Pending(id: id, dir: dir, name: e.name, info: info, e: e, cel: cel, zrodlo: zr, powod: powod,
+                                   manual: manual, nazwa: nazwa, inPlace: inPlace))
         }
 
         let looseNames = Dictionary(scan.luzne_pliki.map { ($0.nazwa, $0.id) }, uniquingKeysWith: { a, _ in a })
@@ -129,10 +150,18 @@ public enum Compiler {
         for (_, idxs) in byDir {
             let names = idxs.map { pending[$0].name }
             let byName = Dictionary(idxs.map { (pending[$0].name, $0) }, uniquingKeysWith: { a, _ in a })
-            for i in idxs where !pending[i].manual {
+            for i in idxs where !pending[i].manual && pending[i].nazwa == nil {
                 if let m = Heur.mainFor(pending[i].name, among: names), let mi = byName[m] {
                     pending[i].cel = pending[mi].cel
+                    pending[i].inPlace = pending[mi].inPlace
                     pending[i].zrodlo = "razem z „\(m)”"
+                    // „IMG_1234.HEIC” → „Plaża.HEIC”: „IMG_1234.AAE” dostaje „Plaża.AAE”, żeby para się nie rozpadła.
+                    if let nn = pending[mi].nazwa {
+                        let ms = Util.stem(m)
+                        if !ms.isEmpty, pending[i].name.hasPrefix(ms) {
+                            pending[i].nazwa = Util.stem(nn) + pending[i].name.dropFirst(ms.count)
+                        }
+                    }
                 }
             }
         }
@@ -142,11 +171,15 @@ public enum Compiler {
             var op = Op(id: p.id, kind: .file, src: src, dst: nil, decyzja: p.cel == nil ? "ZOSTAW" : "PRZENIES",
                         status: p.cel == nil ? .zostaw : .ok, powod: p.powod, zrodlo: p.zrodlo, bajty: p.e.size, mod: p.e.mtime)
             if p.zrodlo.hasPrefix("razem z") { op.towarzyszy = String(p.zrodlo.dropFirst(9).dropLast()) }
-            if let cel = p.cel {
-                if let prob = celProblem(cel, folder: false) { op.status = .blad; op.powod = prob }
+            op.nowaNazwa = p.nazwa
+            if let n = p.nazwa, let np = Util.nameProblem(n) {
+                op.status = .blad; op.powod = "nowa nazwa: \(np)"
+            } else if let cel = p.cel {
+                if !p.inPlace, let prob = celProblem(cel, folder: false) { op.status = .blad; op.powod = prob }
                 else {
-                    let target = Util.join(cel, p.name)
-                    if Util.nameKey(target) == Util.nameKey(src) { op.status = .zostaw; op.dst = nil; op.powod = "już jest na miejscu" }
+                    let target = Util.join(cel, p.nazwa ?? p.name)
+                    let same = p.nazwa != nil ? target == src : Util.nameKey(target) == Util.nameKey(src)
+                    if same { op.status = .zostaw; op.dst = nil; op.powod = "już jest na miejscu" }
                     else if let m = movingFolders.first(where: { Util.within(target, $0.src) }) {
                         op.status = .blad; op.powod = "cel leży w folderze „\(m.src)”, który jest przenoszony"
                     } else {

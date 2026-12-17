@@ -59,7 +59,7 @@ struct UndoDetail: View {
                     ForEach(s.bledy.prefix(20), id: \.self) { Text($0).font(.caption).foregroundStyle(.orange) }
                 }
             }
-            if summary?.cofnieto != true {
+            if (store.history.first { $0.id == id } ?? summary)?.cofnieto != true {   // stan na żywo: po cofnięciu przyciski znikają
                 Section {
                     Button { before = false; confirm = true } label: { Label("Cofnij tę operację", systemImage: "arrow.uturn.backward") }
                     Button { before = true; confirm = true } label: { Label("Przywróć stan sprzed tej operacji", systemImage: "clock.arrow.circlepath") }

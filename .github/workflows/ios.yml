@@ -112,7 +112,7 @@ jobs:
           drzewo > wyniki/drzewo1.txt; echo "== po porządkowaniu: $(wc -l < wyniki/drzewo1.txt) plików"; cat wyniki/drzewo1.txt
           test "$(wc -l < wyniki/drzewo0.txt)" = "$(wc -l < wyniki/drzewo1.txt)" || { echo "LICZBA PLIKÓW SIĘ ZMIENIŁA"; exit 1; }
           for f in "./80_FOTOGRAFIA/2025/IMG_1234.HEIC" "./80_FOTOGRAFIA/2025/IMG_1234.MOV" "./80_FOTOGRAFIA/2025/IMG_1234.AAE" \
-                   "./90_WAZNE_DOKUMENTY/Dokumenty/faktura_2024_03.pdf" "./90_WAZNE_DOKUMENTY/Klucze_i_hasla/HASLA-KLUCZA.txt" \
+                   "./90_WAZNE_DOKUMENTY/Dokumenty/Faktura marzec 2024.pdf" "./90_WAZNE_DOKUMENTY/Klucze_i_hasla/HASLA-KLUCZA.txt" \
                    "./GarageBand/Moja piosenka.band/projectData" "./Nie ruszać/_NIE_RUSZAJ.txt"; do
             grep -qxF "$f" wyniki/drzewo1.txt || { echo "BRAK: $f"; exit 1; }
           done

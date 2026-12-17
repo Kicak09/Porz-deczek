@@ -201,12 +201,18 @@ public enum AutoPlanner {
 
     public static func rules(for scan: Scan, profile: Profile) -> [Rule] {
         let roles = folders(for: scan, profile: profile)
-        let allowed = Set(Util.allowedRoots(scan).map(Util.nameKey)).union(roles.values.map(Util.nameKey))
+        // Klucz → nazwa dokładnie taka jak na dysku / w profilu (wielkość liter, NFC/NFD).
+        var canon: [String: String] = [:]
+        for r in roles.values { canon[Util.nameKey(r)] = r }
+        for r in Util.allowedRoots(scan) { canon[Util.nameKey(r)] = r }
         var out: [Rule] = []
-        // 1) wyuczone
-        for (i, l) in profile.nauczone.enumerated() where allowed.contains(Util.nameKey(topName(l.cel))) {
+        // 1) wyuczone (folder główny przepisany na nazwę z dysku, np. „Mieszkanie” → „mieszkanie”)
+        for (i, l) in profile.nauczone.enumerated() {
+            let top = topName(l.cel)
+            guard let real = canon[Util.nameKey(top)] else { continue }
+            let cel = real + l.cel.dropFirst(top.count)
             out.append(Rule(id: String(format: "N%02d", i + 1), nazwa: "Nauczone: \(l.przyklad)",
-                            gdy: Condition(rozszerzenia: l.roz.isEmpty ? nil : l.roz, slowa: l.slowa), cel: l.cel))
+                            gdy: Condition(rozszerzenia: l.roz.isEmpty ? nil : l.roz, slowa: l.slowa), cel: cel))
         }
         let own: (tokens: [Rule], concepts: [Rule]) = profile.uczZFolderow ? ownFolderRules(scan) : ([], [])
         var n = 1
@@ -302,6 +308,19 @@ public enum AutoPlanner {
                                                 cel: Util.join(cat, name), uzasadnienie: "Całość pasuje do kategorii"))
             }
         }
+        // Plan automatyczny nigdy nie może zablokować całości błędem: reguły i decyzje,
+        // których cel nie przeszedłby walidacji (np. nietypowa nazwa folderu), są pomijane.
+        let roots = Set(Util.allowedRoots(scan))
+        func ok(_ cel: String) -> Bool {
+            Util.relProblem(cel.replacingOccurrences(of: "{rok}", with: "2000")) == nil
+                && RuleText.templateProblem(cel) == nil   // folder „Muzyka {stare}” nie może być celem reguły
+                && roots.contains(cel.split(separator: "/").first.map(String.init) ?? "")
+        }
+        // Reguła nie może celować do folderu, który ten sam plan przenosi w całości.
+        let moved = p.foldery.filter { $0.decyzja == "PRZENIES_W_CALOSCI" }.compactMap(\.sciezka)
+        p.reguly = p.reguly.filter { r in ok(r.cel) && !moved.contains { Util.within(r.cel, $0) } }
+        p.foldery = p.foldery.filter { $0.cel.map(ok) ?? true }
+        if let d = p.domyslnie_dla_luznych, d != "ZOSTAW", !ok(d) { p.domyslnie_dla_luznych = "ZOSTAW" }
         return p
     }
 }

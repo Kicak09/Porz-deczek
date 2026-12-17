@@ -40,7 +40,7 @@ ZASADY BEZPIECZEŃSTWA:
    Nigdy nie kieruj tam kluczy, haseł, dokumentów, zdjęć, projektów ani kodu.
 6. Używaj WYŁĄCZNIE identyfikatorów ze skanu (F0001, P0001, K1). Nie wymyślaj ID.
 7. Pliki towarzyszące (.aae, .xmp, .srt, .asd, zdjęcia na żywo .HEIC+.MOV) aplikacja przenosi sama razem z plikiem głównym.
-8. Ścieżki "cel" są WZGLĘDNE, z ukośnikiem "/", bez "..", bez znaków <>:"|?*.
+8. Ścieżki "cel" są WZGLĘDNE, z ukośnikiem "/", bez "..". Nazwy istniejących folderów przepisuj DOKŁADNIE, łącznie ze spacjami na końcu.
 
 SCHEMAT plan.json:
 {

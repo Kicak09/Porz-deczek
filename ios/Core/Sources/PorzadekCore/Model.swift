@@ -160,6 +160,7 @@ public struct Op: Codable, Equatable, Identifiable {
     public var mod: Double             // mtime (sekundy) do sprawdzenia aktualności
     public var towarzyszy: String?
     public var odblokowywalne: Bool = false
+    public var nowaNazwa: String? = nil  // nazwa nadana ręcznie (zmiana nazwy)
 
     public var wykonywalna: Bool { status == .ok && dst != nil && dst != src }
 }
@@ -168,8 +169,9 @@ public struct Override: Codable, Equatable {
     public var zostaw: Bool = false
     public var cel: String? = nil      // folder docelowy (plik) albo pełna ścieżka (folder)
     public var odblokuj: Bool = false
-    public init(zostaw: Bool = false, cel: String? = nil, odblokuj: Bool = false) {
-        self.zostaw = zostaw; self.cel = cel; self.odblokuj = odblokuj
+    public var nazwa: String? = nil     // nowa nazwa pliku/folderu; działa też z „zostaw” (zmiana w miejscu)
+    public init(zostaw: Bool = false, cel: String? = nil, odblokuj: Bool = false, nazwa: String? = nil) {
+        self.zostaw = zostaw; self.cel = cel; self.odblokuj = odblokuj; self.nazwa = nazwa
     }
 }
 

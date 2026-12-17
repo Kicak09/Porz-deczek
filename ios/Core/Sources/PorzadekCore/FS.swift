@@ -64,7 +64,8 @@ public struct FS {
     }
 
     /// Tworzy brakujące foldery; zwraca listę UTWORZONYCH (od najpłytszego).
-    public func mkdirs(_ rel: String) throws -> [String] {
+    @discardableResult
+    public func mkdirs(_ rel: String, created onCreate: ((String) -> Void)? = nil) throws -> [String] {
         var created: [String] = []
         var cur = ""
         for part in rel.split(separator: "/") {
@@ -74,7 +75,7 @@ public struct FS {
                 continue
             }
             try fm.createDirectory(at: url(cur), withIntermediateDirectories: false)
-            created.append(cur)
+            created.append(cur); onCreate?(cur)   // od razu do dziennika — także gdy następny poziom się nie uda
         }
         return created
     }

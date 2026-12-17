@@ -182,14 +182,25 @@ struct IncomingSheet: View {
     @State private var top = ""
     @State private var sub = ""
     @State private var remember = true
+    @State private var stem = ""
+
+    var ext: String { inc.url.pathExtension }
+    var newName: String { let s = Util.cleanName(stem); return ext.isEmpty ? s : s + "." + ext }
+    var nameError: String? {
+        Util.cleanName(stem).isEmpty ? "Wpisz nazwę." : Util.nameProblem(newName).map { "Ta nazwa nie zadziała: \($0)." }
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Plik") {
-                    Label(inc.url.lastPathComponent, systemImage: "doc")
+                Section {
+                    HStack(spacing: 4) {
+                        Image(systemName: "doc").foregroundStyle(.secondary)
+                        TextField("Nazwa", text: $stem).autocorrectionDisabled()
+                        if !ext.isEmpty { Text("." + ext).foregroundStyle(.secondary) }
+                    }
                     LabeledContent("Do folderu", value: store.current.name)
-                }
+                } header: { Text("Plik") } footer: { if let e = nameError { Text(e) } }
                 Section {
                     TargetPicker(roots: inc.roots, top: $top, sub: $sub)
                     if TargetPicker.path(top, sub) != inc.cel {
@@ -203,6 +214,7 @@ struct IncomingSheet: View {
             .navigationTitle("Zapisz z Porządkiem")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
+                stem = inc.url.deletingPathExtension().lastPathComponent
                 let parts = inc.cel.split(separator: "/").map(String.init)
                 top = parts.first ?? ""; sub = parts.dropFirst().joined(separator: "/")
             }
@@ -212,9 +224,9 @@ struct IncomingSheet: View {
                     Button("Zapisz") {
                         let path = TargetPicker.path(top, sub)
                         if remember && path != inc.cel { store.learn(fileName: inc.url.lastPathComponent, cel: path) }
-                        store.saveIncoming(inc, cel: path); dismiss()
+                        store.saveIncoming(inc, cel: path, name: newName); dismiss()
                     }
-                    .disabled(top.isEmpty)
+                    .disabled(top.isEmpty || nameError != nil)
                 }
             }
         }

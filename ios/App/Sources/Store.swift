@@ -37,7 +37,21 @@ enum Paths {
     }
 }
 
+/// Licznik zadania w tle (iOS może je przerwać — wtedy kończymy je porządnie; dziennik i tak chroni stan).
+final class BGTask: @unchecked Sendable {
+    var id = UIBackgroundTaskIdentifier.invalid
+    @MainActor func begin() {
+        id = UIApplication.shared.beginBackgroundTask(withName: "porzadek") { [self] in MainActor.assumeIsolated { self.end() } }
+    }
+    @MainActor func end() {
+        if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid }
+    }
+}
+
 enum Access {
+    /// Wywoływane, gdy zakładka folderu się zestarzała i została odnowiona (zapisuje ją Store).
+    nonisolated(unsafe) static var onRefresh: (@MainActor (String, Data) -> Void)?
+
     /// Daje dostęp do folderu na czas `body`. Zakładka z Plików wymaga start/stopAccessing.
     static func with<T>(_ loc: Location, _ body: (URL) throws -> T) throws -> T {
         guard let bm = loc.bookmark else {
@@ -50,6 +64,10 @@ enum Access {
         catch { throw PError("nie mogę otworzyć folderu „\(loc.name)” — wybierz go ponownie (Foldery → Dodaj folder)") }
         let ok = url.startAccessingSecurityScopedResource()
         defer { if ok { url.stopAccessingSecurityScopedResource() } }
+        if stale, let fresh = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) {
+            let id = loc.id
+            Task { @MainActor in Access.onRefresh?(id, fresh) }
+        }
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else {
             throw PError("folder „\(loc.name)” jest niedostępny — wybierz go ponownie")
@@ -68,7 +86,13 @@ final class Store: ObservableObject {
     @Published var overrides: [String: Override] = [:]
     @Published var autoProtected: Set<String> = []
     @Published var compiled: Compiled?
-    @Published var busy: String?
+    @Published var busy: String? {
+        didSet { if busy == nil, let u = pendingURL { pendingURL = nil; DispatchQueue.main.async { self.receive(u) } } }
+    }
+    /// Plik udostępniony w trakcie innej pracy — przyjmiemy go, gdy praca się skończy.
+    private var pendingURL: URL?
+    /// Folder, dla którego policzono bieżący podgląd (wykonanie idzie DOKŁADNIE tam).
+    private var compiledLoc: Location?
     @Published var progress: Double?
     @Published var banner: Banner?
     @Published var lastResult: OpSummary?
@@ -85,6 +109,7 @@ final class Store: ObservableObject {
     static weak var shared: Store?
     @Published var tab = 0
     private var planRaw: [String: Any]?
+    private var compileToken = UUID()
     let hist = History(dataDir: Paths.data)
     static let sandboxLocation = Location(id: "piaskownica", name: "Piaskownica (próbna)", bookmark: nil)
 
@@ -96,6 +121,10 @@ final class Store: ObservableObject {
         if let d = UserDefaults.standard.data(forKey: "locations"),
            let l = try? JSONDecoder().decode([Location].self, from: d) { locations = l }
         if !locations.contains(where: { $0.isSandbox }) { locations.insert(Self.sandboxLocation, at: 0) }
+        Access.onRefresh = { [weak self] id, data in
+            guard let self, let i = self.locations.firstIndex(where: { $0.id == id }) else { return }
+            self.locations[i].bookmark = data; self.saveLocations()
+        }
         currentId = UserDefaults.standard.string(forKey: "current") ?? "piaskownica"
         if !locations.contains(where: { $0.id == currentId }) { currentId = "piaskownica" }
         try? FileManager.default.createDirectory(at: Paths.sandbox, withIntermediateDirectories: true)
@@ -142,7 +171,7 @@ final class Store: ObservableObject {
     }
 
     func select(_ loc: Location) {
-        guard loc.id != currentId else { return }
+        guard loc.id != currentId, busy == nil else { return }
         currentId = loc.id; saveLocations(); clearScan()
     }
 
@@ -170,12 +199,13 @@ final class Store: ObservableObject {
     }
 
     func clearScan() {
-        scan = nil; plan = nil; planRaw = nil; compiled = nil; overrides = [:]; autoProtected = []; planSource = ""
+        scan = nil; plan = nil; planRaw = nil; compiled = nil; compiledLoc = nil; overrides = [:]; autoProtected = []; planSource = ""
     }
 
     // MARK: Skan
 
     func runScan(thenPlan: Bool = false) {
+        guard busy == nil else { return }
         let loc = current
         let struktura = profile.struktura
         busy = "Skanuję „\(loc.name)”…"
@@ -183,7 +213,9 @@ final class Store: ObservableObject {
             do {
                 let s = try Access.with(loc) { url in Scanner(root: url, rootName: loc.name, struktura: struktura).scan() }
                 await MainActor.run {
-                    self.clearScan(); self.scan = s; self.busy = nil
+                    self.busy = nil
+                    guard loc.id == self.currentId else { return }   // w międzyczasie wybrano inny folder
+                    self.clearScan(); self.scan = s
                     if thenPlan { self.autoPlan(showPreview: true) }
                 }
             } catch {
@@ -261,6 +293,7 @@ final class Store: ObservableObject {
         if resetProtection { for id in autoProtected { startOvs.removeValue(forKey: id) }; autoProtected = [] }
         let baseOvs = startOvs
         let protect = protectTop && resetProtection
+        let token = UUID(); compileToken = token
         busy = "Przygotowuję podgląd…"
         Task.detached(priority: .userInitiated) {
             do {
@@ -279,9 +312,12 @@ final class Store: ObservableObject {
                     return (c, prot, ovs)
                 }
                 await MainActor.run {
+                    self.busy = nil
+                    // Wynik nieaktualny (inny folder, nowy skan albo nowsze przeliczenie) — odrzucamy.
+                    guard loc.id == self.currentId, self.compileToken == token, self.scan?.skan_id == s.skan_id else { return }
                     self.overrides = finalOvs
                     if protect { self.autoProtected = prot }
-                    self.compiled = c; self.busy = nil
+                    self.compiled = c; self.compiledLoc = loc
                     if thenPreview { self.showPreview = true }
                 }
             } catch { await self.fail("Podgląd nie powiódł się", error) }
@@ -291,32 +327,32 @@ final class Store: ObservableObject {
     // MARK: Wykonanie
 
     func execute() {
-        guard let c = compiled, c.bledy.isEmpty else { return }
-        let loc = current
+        guard busy == nil, let c = compiled, c.bledy.isEmpty, let loc = compiledLoc, loc.id == currentId else { return }
+        compiled = nil   // ten sam plan nie może pójść drugi raz
         let opis = "plan \(planSource) — \(c.wykonywalne.count) przeniesień"
         busy = "Porządkuję…"; progress = 0
         UIApplication.shared.isIdleTimerDisabled = true
         let hist = self.hist
-        let bg = UIApplication.shared.beginBackgroundTask(withName: "porzadek", expirationHandler: nil)
+        let bg = BGTask(); bg.begin()
         Task.detached(priority: .userInitiated) {
             do {
                 let s = try Access.with(loc) { url in
                     try Executor.execute(c, expectedHash: c.hash, fs: FS(root: url), history: hist,
                                          rootKey: loc.id, rootName: loc.name, opis: opis) { i, n in
                         let v = n == 0 ? 1 : Double(i) / Double(n)
-                        Task { @MainActor in self.progress = v }
+                        Task { @MainActor in if self.busy != nil { self.progress = v } }
                     }
                 }
                 await MainActor.run {
                     self.lastResult = s; self.clearScan(); self.refreshHistory()
                     self.busy = nil; self.progress = nil
                     UIApplication.shared.isIdleTimerDisabled = false
-                    UIApplication.shared.endBackgroundTask(bg)
+                    bg.end()
                 }
             } catch {
                 await MainActor.run {
                     UIApplication.shared.isIdleTimerDisabled = false
-                    UIApplication.shared.endBackgroundTask(bg)
+                    bg.end()
                     self.progress = nil
                 }
                 await self.fail("Wykonanie przerwane", error)
@@ -343,6 +379,7 @@ final class Store: ObservableObject {
                             text: "Ta operacja dotyczyła folderu, którego nie ma już na liście. Dodaj go ponownie (Foldery → Dodaj folder) i spróbuj jeszcze raz.")
             return
         }
+        guard busy == nil else { return }
         let hist = self.hist
         busy = before ? "Przywracam stan sprzed operacji…" : "Cofam operację…"
         Task.detached(priority: .userInitiated) {
@@ -373,6 +410,7 @@ final class Store: ObservableObject {
 
     func receive(_ url: URL) {
         guard url.isFileURL else { return }
+        if busy != nil { pendingURL = url; return }
         let loc = current, prof = profile
         let ownInbox = url.standardizedFileURL.path.hasPrefix(Paths.documents.appendingPathComponent("Inbox").standardizedFileURL.path)
         busy = "Szukam miejsca dla „\(url.lastPathComponent)”…"
@@ -401,7 +439,7 @@ final class Store: ObservableObject {
         }
     }
 
-    func saveIncoming(_ inc: Incoming, cel: String) {
+    func saveIncoming(_ inc: Incoming, cel: String, name: String? = nil) {
         let loc = current
         incoming = nil
         Task.detached(priority: .userInitiated) {
@@ -409,7 +447,7 @@ final class Store: ObservableObject {
             defer { if ok { inc.url.stopAccessingSecurityScopedResource() } }
             do {
                 let dst = try Access.with(loc) { root in
-                    try FS(root: root).importFile(from: inc.url, to: Util.join(cel, inc.url.lastPathComponent), move: inc.ownCopy)
+                    try FS(root: root).importFile(from: inc.url, to: Util.join(cel, name ?? inc.url.lastPathComponent), move: inc.ownCopy)
                 }
                 await MainActor.run {
                     if loc.id == self.currentId { self.clearScan() }

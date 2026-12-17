@@ -81,7 +81,9 @@ public struct Profile: Codable, Equatable {
         self.nazwy[Rola.przejrzenia.rawValue] = "_DO_PRZEJRZENIA"
     }
 
-    public func folder(_ r: Rola) -> String? { nazwy[r.rawValue].flatMap { $0.isEmpty ? nil : $0 } }
+    public func folder(_ r: Rola) -> String? {
+        nazwy[r.rawValue].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+    }
     public func wlaczona(_ r: Rola) -> Bool { folder(r) != nil }
 
     /// Foldery główne w kolejności ról.

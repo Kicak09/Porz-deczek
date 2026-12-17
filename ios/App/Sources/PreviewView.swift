@@ -71,10 +71,14 @@ struct OpRow: View {
                 Text(op.src).font(.subheadline).foregroundStyle(.primary).lineLimit(2)
             }
             if let d = op.dst, op.wykonywalna {
-                Text("→ " + Util.parent(d).replacingOccurrences(of: "/", with: " / "))
-                    .font(.caption).foregroundStyle(color).lineLimit(2)
+                let dir = Util.parent(d)
+                if dir != Util.parent(op.src) || op.nowaNazwa == nil {
+                    Text("→ " + (dir.isEmpty ? "główny folder" : dir.replacingOccurrences(of: "/", with: " / ")))
+                        .font(.caption).foregroundStyle(color).lineLimit(2)
+                }
                 if Util.base(d) != Util.base(op.src) {
-                    Text("jako „\(Util.base(d))” (nazwa zajęta)").font(.caption2).foregroundStyle(.secondary)
+                    Text(op.nowaNazwa != nil ? "nowa nazwa: „\(Util.base(d))”" : "jako „\(Util.base(d))” (nazwa zajęta)")
+                        .font(.caption2).foregroundStyle(op.nowaNazwa != nil ? color : .secondary)
                 }
             }
             let info = [protected ? "chroniony folder najwyższego poziomu" : op.powod, op.zrodlo, op.towarzyszy.map { "razem z \($0)" } ?? ""]
@@ -92,6 +96,7 @@ struct OpEditSheet: View {
     @State private var top = ""
     @State private var sub = ""
     @State private var remember = true
+    @State private var newStem = ""
 
     var body: some View {
         NavigationStack {
@@ -103,7 +108,7 @@ struct OpEditSheet: View {
                     LabeledContent("Decyzja", value: op.zrodlo)
                 }
                 Section {
-                    Button { store.setOverride(op.id, Override(zostaw: true)); dismiss() } label: {
+                    Button { store.setOverride(op.id, Override(zostaw: true, nazwa: store.overrides[op.id]?.nazwa)); dismiss() } label: {
                         Label("Zostaw na miejscu", systemImage: "hand.raised")
                     }
                     if op.odblokowywalne {
@@ -119,6 +124,27 @@ struct OpEditSheet: View {
                         }
                     }
                 }
+                if op.status != .rozpakuj {
+                    Section {
+                        HStack(spacing: 4) {
+                            TextField("Nazwa", text: $newStem)
+                                .textInputAutocapitalization(.sentences).autocorrectionDisabled()
+                                .submitLabel(.done).onSubmit(rename)
+                            if !ext.isEmpty { Text("." + ext).foregroundStyle(.secondary) }
+                        }
+                        Button("Zmień nazwę", action: rename).disabled(renameError != nil || cleanStem == stem(of: currentName))
+                        if store.overrides[op.id]?.nazwa != nil {
+                            Button("Przywróć oryginalną nazwę") {
+                                var ov = store.overrides[op.id] ?? Override(); ov.nazwa = nil
+                                store.setOverride(op.id, ov == Override() ? nil : ov); dismiss()
+                            }
+                        }
+                    } header: { Text("Zmień nazwę") } footer: {
+                        Text(renameError ?? (op.kind == .file
+                            ? "Rozszerzenie zostaje. Zajęta nazwa dostanie „(1)” — nic nie zostanie nadpisane. Cofniesz to w Historii."
+                            : "Nic nie zostanie nadpisane. Cofniesz to w Historii."))
+                    }
+                }
                 Section {
                     TargetPicker(roots: store.targetRoots, top: $top, sub: $sub)
                     if op.kind == .file {
@@ -128,16 +154,34 @@ struct OpEditSheet: View {
                         var path = TargetPicker.path(top, sub)
                         if op.kind == .file && remember { store.learn(fileName: Util.base(op.src), cel: path) }
                         if op.kind == .folder { path = Util.join(path, Util.base(op.src)) }
-                        store.setOverride(op.id, Override(cel: path)); dismiss()
+                        store.setOverride(op.id, Override(cel: path, nazwa: store.overrides[op.id]?.nazwa)); dismiss()
                     }
                     .disabled(top.isEmpty)
                 } header: { Text("Przenieś gdzie indziej") } footer: {
                     Text(op.kind == .folder ? "Folder zostanie przeniesiony w całości, z nazwą." : "Plik trafi do wybranego folderu (nazwa bez zmian).")
                 }
             }
+            .onAppear { newStem = stem(of: currentName) }
             .navigationTitle(op.kind == .folder ? "Folder" : "Plik")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Zamknij") { dismiss() } } }
         }
+    }
+
+    /// Nazwa, jaką element ma teraz w planie (po ewentualnej wcześniejszej zmianie).
+    var currentName: String { store.overrides[op.id]?.nazwa ?? Util.base(op.src) }
+    var ext: String { op.kind == .file ? (Util.base(op.src) as NSString).pathExtension : "" }
+    func stem(of n: String) -> String { ext.isEmpty ? n : (n as NSString).deletingPathExtension }
+    var cleanStem: String { Util.cleanName(newStem) }
+    var fullNewName: String { ext.isEmpty ? cleanStem : cleanStem + "." + ext }
+    var renameError: String? {
+        if cleanStem.isEmpty { return "Wpisz nazwę." }
+        return Util.nameProblem(fullNewName).map { "Ta nazwa nie zadziała: \($0)." }
+    }
+    func rename() {
+        guard renameError == nil else { return }
+        var ov = store.overrides[op.id] ?? Override()
+        ov.nazwa = fullNewName == Util.base(op.src) ? nil : fullNewName
+        store.setOverride(op.id, ov == Override() ? nil : ov); dismiss()
     }
 }

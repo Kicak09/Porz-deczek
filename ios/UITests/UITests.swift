@@ -72,6 +72,20 @@ final class UITests: XCTestCase {
         tap(app.staticTexts["Podgląd zmian"], "Podgląd zmian")
         XCTAssertTrue(app.navigationBars["Podgląd"].waitForExistence(timeout: 10))
         shot("4-podglad")
+        // Zmiana nazwy pliku w podglądzie: „faktura_2024_03.pdf” → „Faktura marzec 2024.pdf”.
+        tap(app.staticTexts["faktura_2024_03.pdf"], "wiersz faktury")
+        let pole = app.textFields["Nazwa"]
+        XCTAssertTrue(pole.waitForExistence(timeout: 10), "brak pola nazwy")
+        pole.tap()
+        if let v = pole.value as? String, !v.isEmpty {
+            pole.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: v.count + 2))
+        }
+        pole.typeText("Faktura marzec 2024")
+        shot("4a-zmiana-nazwy")
+        app.buttons["Zmień nazwę"].tap()
+        waitIdle()
+        XCTAssertTrue(app.staticTexts["nowa nazwa: „Faktura marzec 2024.pdf”"].waitForExistence(timeout: 20), "podgląd nie pokazuje nowej nazwy")
+        shot("4b-podglad-nowa-nazwa")
         app.swipeUp(); shot("5-podglad-dalej")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         tap(button("Wykonaj ("), "Wykonaj")

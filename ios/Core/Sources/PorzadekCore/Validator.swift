@@ -97,7 +97,7 @@ public enum Validator {
             let g = "foldery[\(i)]"
             guard let c = cards[f.id] else { rep.err("\(g).id", "nieznany folder „\(f.id)” (użyj ID ze skanu)"); continue }
             if !seen.insert(f.id).inserted { rep.err("\(g).id", "folder \(f.id) ma więcej niż jedną decyzję") }
-            if let sc = f.sciezka, sc.replacingOccurrences(of: "\\", with: "/").trimmingCharacters(in: CharacterSet(charactersIn: "/")) != c.sciezka {
+            if let sc = f.sciezka, Util.nameKey(sc.trimmingCharacters(in: CharacterSet(charactersIn: "/"))) != Util.nameKey(c.sciezka) {
                 rep.err("\(g).sciezka", "ścieżka „\(sc)” nie zgadza się z \(f.id) w skanie („\(c.sciezka)”)")
             }
             if !folderDecisions.contains(f.decyzja) {

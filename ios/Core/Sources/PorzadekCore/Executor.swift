@@ -64,7 +64,8 @@ public final class History {
 final class JournalWriter {
     let h: FileHandle
     init(_ u: URL) throws {
-        FileManager.default.createFile(atPath: u.path, contents: nil)
+        // Dopisywanie, nigdy obcinanie: dziennik raz zapisany zostaje.
+        if !FileManager.default.fileExists(atPath: u.path) { FileManager.default.createFile(atPath: u.path, contents: nil) }
         h = try FileHandle(forWritingTo: u)
         h.seekToEndOfFile()
     }
@@ -108,7 +109,7 @@ public enum Executor {
             }
             do {
                 let dst = fs.freePath(want)
-                for d in try fs.mkdirs(Util.parent(dst)) { j.write(JournalEntry(t: "mkdir", path: d)) }
+                try fs.mkdirs(Util.parent(dst)) { j.write(JournalEntry(t: "mkdir", path: $0)) }
                 j.write(JournalEntry(t: "zamiar", src: op.src, dst: dst))
                 try fs.move(op.src, dst)
                 j.write(JournalEntry(t: "wykonano", src: op.src, dst: dst))
@@ -122,7 +123,7 @@ public enum Executor {
         for r in rozpakuj.sorted(by: { $0.src.count > $1.src.count }) where fs.isEmptyDir(r.src) {
             do {
                 let dst = fs.freePath(Util.join("_DO_PRZEJRZENIA/_PUSTE_FOLDERY", Util.base(r.src)))
-                for d in try fs.mkdirs(Util.parent(dst)) { j.write(JournalEntry(t: "mkdir", path: d)) }
+                try fs.mkdirs(Util.parent(dst)) { j.write(JournalEntry(t: "mkdir", path: $0)) }
                 j.write(JournalEntry(t: "zamiar", src: r.src, dst: dst))
                 try fs.move(r.src, dst)
                 j.write(JournalEntry(t: "wykonano", src: r.src, dst: dst))
@@ -143,11 +144,18 @@ public struct UndoStep: Equatable {
 }
 
 public enum Undo {
-    /// Przenosiny do odwrócenia (od ostatniej), także te przerwane w połowie.
+    /// Przenosiny do odwrócenia (od ostatniej): wykonane oraz ewentualnie ostatnia przerwana w połowie.
+    /// „zamiar” zakończony „blad” NIE jest cofany — w miejscu docelowym może leżeć zupełnie inny plik.
     static func moves(_ entries: [JournalEntry]) -> [UndoStep] {
         var out: [UndoStep] = []
-        for e in entries where e.t == "zamiar" {
-            if let s = e.src, let d = e.dst { out.append(UndoStep(from: d, to: s)) }
+        for (i, e) in entries.enumerated() where e.t == "zamiar" {
+            guard let s = e.src, let d = e.dst else { continue }
+            let next = entries[(i + 1)...].first { $0.t != "mkdir" }
+            // wykonano → cofamy; brak dalszych wpisów → przerwane w trakcie (cofnięcie sprawdzi, gdzie plik jest);
+            // blad lub cokolwiek innego → przeniesienie się nie odbyło, nie ruszamy.
+            if next == nil || (next!.t == "wykonano" && next!.src == s && next!.dst == d) {
+                out.append(UndoStep(from: d, to: s))
+            }
         }
         return out.reversed()
     }
@@ -161,6 +169,7 @@ public enum Undo {
     public static func undo(_ id: String, fs: FS, history: History) throws -> (przywrocono: Int, uwagi: [String]) {
         let entries = history.entries(id)
         guard !entries.isEmpty else { throw PError("brak dziennika operacji") }
+        if history.list().first(where: { $0.id == id })?.cofnieto == true { throw PError("ta operacja jest już cofnięta") }
         let j = try JournalWriter(history.undoURL(id))
         var restored = 0
         var notes: [String] = []
@@ -173,7 +182,7 @@ public enum Undo {
                 var target = st.to
                 if fs.exists(target) { target = fs.freePath(target, label: "przywrócony")
                     notes.append("\(st.to): miejsce zajęte — przywrócono jako „\(Util.base(target))”") }
-                for d in try fs.mkdirs(Util.parent(target)) { j.write(JournalEntry(t: "mkdir", path: d)) }
+                try fs.mkdirs(Util.parent(target)) { j.write(JournalEntry(t: "mkdir", path: $0)) }
                 j.write(JournalEntry(t: "zamiar", src: st.from, dst: target))
                 try fs.move(st.from, target)
                 j.write(JournalEntry(t: "wykonano", src: st.from, dst: target))
