@@ -293,8 +293,8 @@ final class Store: ObservableObject {
             do {
                 let r = try Access.with(loc) { url -> (przywrocono: Int, uwagi: [String]) in
                     let fs = FS(root: url)
-                    return before ? try Undo.restoreBefore(id, fs: fs, history: hist, rootKey: loc.id)
-                                  : try Undo.undo(id, fs: fs, history: hist)
+                    if before { return try Undo.restoreBefore(id, fs: fs, history: hist, rootKey: loc.id) }
+                    return try Undo.undo(id, fs: fs, history: hist)
                 }
                 await MainActor.run {
                     self.busy = nil; self.refreshHistory()

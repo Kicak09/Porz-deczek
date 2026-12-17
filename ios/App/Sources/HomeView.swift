@@ -16,7 +16,7 @@ struct HomeView: View {
                 NavigationLink { LocationsView() } label: {
                     HStack {
                         Image(systemName: store.current.isSandbox ? "testtube.2" : "folder.fill")
-                            .foregroundStyle(store.current.isSandbox ? .orange : .accentColor)
+                            .foregroundStyle(store.current.isSandbox ? Color.orange : Color.accentColor)
                         VStack(alignment: .leading) {
                             Text(store.current.name).font(.headline)
                             Text(store.current.isSandbox ? "bezpieczne przykładowe pliki" : "folder z aplikacji Pliki")

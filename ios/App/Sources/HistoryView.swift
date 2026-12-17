@@ -24,7 +24,7 @@ struct HistoryView: View {
                             HStack {
                                 Text(s.rootName).font(.headline)
                                 if s.cofnieto { Text("cofnięta").font(.caption).padding(.horizontal, 6)
-                                    .background(.gray.opacity(0.3), in: Capsule()) }
+                                    .background(Color.gray.opacity(0.3), in: Capsule()) }
                             }
                             Text(s.utworzono.replacingOccurrences(of: "T", with: " ").prefix(16)).font(.caption).foregroundStyle(.secondary)
                             Text("przeniesiono \(s.przeniesiono)" + (s.pominieto > 0 ? " · pominięto \(s.pominieto)" : ""))
@@ -44,7 +44,6 @@ struct UndoDetail: View {
     @EnvironmentObject var store: Store
     let id: String
     let summary: OpSummary?
-    @State private var ask: Bool? = nil
     @State private var confirm = false
     @State private var before = false
 

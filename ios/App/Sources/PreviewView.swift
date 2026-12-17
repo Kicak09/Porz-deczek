@@ -7,9 +7,11 @@ struct PreviewView: View {
     @State private var filter = ""
 
     var body: some View {
-        let c = store.compiled ?? Compiled(bledy: [], ostrzezenia: [], ops: [], hash: "")
+        let allOps = store.compiled?.ops ?? []
+        let planErrors = store.compiled?.bledy ?? []
+        let planWarnings = store.compiled?.ostrzezenia ?? []
         let q = Util.fold(filter)
-        let ops = q.isEmpty ? c.ops : c.ops.filter { Util.fold($0.src + " " + ($0.dst ?? "")).contains(q) }
+        let ops = q.isEmpty ? allOps : allOps.filter { Util.fold($0.src + " " + ($0.dst ?? "")).contains(q) }
         let move = ops.filter { $0.wykonywalna }
         let blocked = ops.filter { $0.status == .zablokowane }
         let errs = ops.filter { $0.status == .blad || $0.status == .nieaktualne }
@@ -17,14 +19,14 @@ struct PreviewView: View {
         let stay = ops.filter { !$0.wykonywalna && ($0.status == .zostaw || ($0.status == .ok)) }
 
         List {
-            if !c.bledy.isEmpty {
+            if !planErrors.isEmpty {
                 Section("Błędy planu — popraw plan i wczytaj ponownie") {
-                    ForEach(c.bledy, id: \.self) { Text($0).font(.footnote).foregroundStyle(.red) }
+                    ForEach(planErrors, id: \.self) { Text($0).font(.footnote).foregroundStyle(.red) }
                 }
             }
-            if !c.ostrzezenia.isEmpty {
+            if !planWarnings.isEmpty {
                 Section("Ostrzeżenia") {
-                    ForEach(c.ostrzezenia, id: \.self) { Text($0).font(.footnote).foregroundStyle(.yellow) }
+                    ForEach(planWarnings, id: \.self) { Text($0).font(.footnote).foregroundStyle(.yellow) }
                 }
             }
             if !store.autoProtected.isEmpty {
