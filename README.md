@@ -30,7 +30,9 @@ Dane aplikacji (skany, plany, historia, piaskownica) trafiają do `dane/` obok p
 - **Puste foldery po ROZPAKUJ** są przenoszone do `_DO_PRZEJRZENIA/_PUSTE_FOLDERY/`.
 - **Chmura**: przeniesienie pliku „tylko online” poza jego dysk chmurowy wymusiłoby pobranie, dlatego jest domyślnie zablokowane. Odblokujesz je ręcznie dla wybranej pozycji albo w Ustawieniach.
 - **Kłódka** `_NIE_RUSZAJ.txt`: folder zostaje na miejscu. Odblokowanie wymaga wpisania słowa `ODBLOKUJ` w UI i nie da się go zapisać w pliku planu.
-- **Wysoka ochrona** (RAW/JPG, pliki projektów, `.git`/`package.json`, jednorodne daty): `ROZPAKUJ` jest zablokowane.
+- **Wysoka ochrona** (RAW/JPG, pliki projektów, repozytoria kodu — także pobrane jako ZIP z GitHuba bez `.git`, rozpoznawane po `.gitattributes`, `.github/`, `README`+`LICENSE`+kod, nazwach typu `projekt-main` / `narzedzie-0.0.9`): `ROZPAKUJ` jest zablokowane.
+- **Rzeczy, które muszą być razem, zostają razem**: pliki towarzyszące (`.asd`, `.xmp`, `.srt`/`.vtt`, `.aae`, `.lrv`, `.cue`…) zawsze jadą tam, gdzie ich plik główny (`utwor.wav` + `utwor.wav.asd`, `film.mp4` + `film.srt`).
+- **Foldery systemowe i programów** (Windows, Program Files, ProgramData, AppData, Games…) są pomijane i nigdy nieprzenoszone; folderów specjalnych profilu (Pulpit, Dokumenty, Pobrane) nie można przenieść w całości.
 - **Plan od AI** jest ściśle walidowany: tylko ID ze skanu, tylko ścieżki względne wewnątrz katalogu bazowego, bez `..`, bez liter dysków, bez nazw zastrzeżonych w Windows. Przy literówkach aplikacja podpowiada „czy chodziło o…”.
 - **Podgląd = wykonanie.** Wykonawca wykonuje dokładnie listę z podglądu, a zgodność pilnuje hash. Przed każdym krokiem źródło jest sprawdzane ponownie; jeśli się zmieniło, krok jest pomijany jako NIEAKTUALNY.
 - **Odporność na przerwanie.** Dziennik jest zapisywany z wyprzedzeniem (`fsync` po każdym kroku). Po awarii aplikacja przy starcie odtwarza stan i pozwala cofnąć operację.

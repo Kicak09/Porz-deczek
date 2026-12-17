@@ -218,7 +218,7 @@ class Scanner:
         direct_names = [n for n, _ in direct_files]
         examples = (direct_names[:5] + child_examples)[:5]
         sig = H.post_signals(sig, files_total, mt_min, mt_max, ext_total, direct_names[:40] or
-                             [e.split("/")[-1] for e in child_examples])
+                             [e.split("/")[-1] for e in child_examples], os.path.basename(abs_path))
         level = H.protection(sig)
         if depth >= 1 and H.collapses(level) and len(self.cards) > mark:
             del self.cards[mark:]   # ochrona ujawniona po zejściu w głąb: zwijamy dzieci

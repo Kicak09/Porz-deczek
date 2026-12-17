@@ -27,6 +27,14 @@ CODE_MARKERS = {".git", "package.json", "pyproject.toml", "requirements.txt", "c
                 "go.mod", "pom.xml", "build.gradle", "makefile", "cmakelists.txt", "composer.json",
                 "gemfile", "setup.py", ".gitignore", "tsconfig.json"}
 CODE_EXT = {".sln", ".csproj", ".xcodeproj", ".uproject", ".unity"}
+# Repozytoria pobrane jako ZIP z GitHuba/GitLaba nie mają .git — rozpoznajemy je po innych śladach.
+REPO_MARKERS = {".gitattributes", ".github", ".gitlab-ci.yml", ".editorconfig", ".gitmodules",
+                ".travis.yml", "dockerfile", "docker-compose.yml", "setup.cfg", "manifest.in",
+                "cargo.lock", "package-lock.json", "yarn.lock", "poetry.lock", "build.gradle.kts"}
+SOURCE_EXT = {".py", ".js", ".ts", ".tsx", ".jsx", ".ps1", ".sh", ".bat", ".c", ".cpp", ".h", ".hpp",
+              ".cs", ".java", ".kt", ".go", ".rs", ".rb", ".php", ".lua", ".swift", ".scad", ".ino",
+              ".vue", ".svelte", ".gd", ".r", ".m", ".pl"}
+REPO_NAME_RE = re.compile(r"(-|_)(main|master|develop|v?\d+(\.\d+){1,3})$", re.I)
 
 SEQ_RE = re.compile(r"^(img|dsc|dscf|dscn|_mg|_dsc|mvi|gopr|gp|dji|pxl|vid|p\d|r\d|sam|cimg|"
                     r"photo|zdj)[_\- ]?\d{2,}", re.I)
@@ -63,6 +71,10 @@ def pre_signals(direct_names: list[str], subdir_names: list[str], atomic: set[st
             sig.add(name)
     if (low | sub) & CODE_MARKERS or any(e in CODE_EXT for e in exts):
         sig.add("KOD")
+    has_doc = any(n.startswith(("readme", "license", "licence", "copying", "changelog")) for n in low)
+    has_src = any(e in SOURCE_EXT for e in exts)
+    if (low | sub) & REPO_MARKERS or (has_doc and (has_src or {"src", "lib", "docs", "scripts"} & sub)):
+        sig.add("KOD")
     has_raw_dir = any(s in ("raw", "raws", "negatywy", "nef", "cr2", "cr3", "arw", "dng") for s in sub)
     has_jpg_dir = any(s in ("jpg", "jpeg", "jpgs", "export", "eksport", "wywolane", "heic", "tiff")
                       for s in sub)
@@ -80,8 +92,11 @@ def pre_signals(direct_names: list[str], subdir_names: list[str], atomic: set[st
 
 
 def post_signals(sig: set[str], files_total: int, mt_min, mt_max, ext_total: Counter,
-                 sample_names: list[str]) -> set[str]:
+                 sample_names: list[str], folder_name: str = "") -> set[str]:
     sig = set(sig)
+    if folder_name and REPO_NAME_RE.search(folder_name) and \
+            any(e in SOURCE_EXT or e in CODE_EXT for e in ext_total):
+        sig.add("KOD")  # np. „Onion-Desktop-Tools-0.0.9”, „projekt-main”
     if files_total >= 10 and mt_min is not None and mt_max is not None:
         if (mt_max - mt_min) <= 3 * 86400 * 10**9:
             sig.add("JEDNORODNE_DATY")

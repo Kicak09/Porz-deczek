@@ -19,7 +19,10 @@ ZASADY BEZPIECZEŃSTWA:
    Podfoldery folderu "ROZPAKUJ" mogą (i powinny) mieć własne decyzje; bez decyzji zostają na miejscu.
 5. Nic nie jest usuwane — zamiast „do kosza” użyj celu "_DO_PRZEJRZENIA/...".
 6. Używaj WYŁĄCZNIE identyfikatorów ze skanu (F0001, P0001, K1). Nie wymyślaj ID.
-7. Ścieżki "cel" są WZGLĘDNE wobec katalogu bazowego, z ukośnikiem "/", bez "..", bez liter dysków,
+7. Rzeczy, które muszą istnieć razem, zostają razem: foldery z sygnałem "KOD" (repozytoria, także
+   pobrane jako ZIP z GitHuba), projekty i programy przenoś tylko w całości. Pliki towarzyszące
+   (.asd, .xmp, .srt, .aae, .cue…) aplikacja sama przenosi razem z ich plikiem głównym.
+8. Ścieżki "cel" są WZGLĘDNE wobec katalogu bazowego, z ukośnikiem "/", bez "..", bez liter dysków,
    bez znaków <>:"|?*.
 
 SCHEMAT plan.json:

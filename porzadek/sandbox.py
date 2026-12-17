@@ -33,6 +33,7 @@ POBRANE = [
     ("Zoom_installer.dmg", "2023-05-01 12:00"), ("materialy_warsztat_foto.zip", "2024-08-15 13:00"),
     ("umowa_najmu_2024.pdf", "2024-01-03 15:00"), ("cos_dziwnego.xyz", "2021-07-07 07:07"),
     ("Łódź_mapa_spaceru.pdf", "2025-04-10 10:10"), ("desktop.ini", "2024-01-01 00:00"),
+    ("proba_wokalu.wav", "2024-03-01 18:00"), ("proba_wokalu.wav.asd", "2024-03-01 18:01"),
 ]
 PULPIT = [
     ("skan.pdf", "2025-06-01 09:00"), ("Nowy dokument tekstowy.txt", "2025-01-01 10:00"),
@@ -62,6 +63,9 @@ def create() -> dict:
     # 3) projekt kodu (wykrywany po package.json)
     _touch(os.path.join(dok, "Strona_www", "package.json"), "2024-02-01 10:00")
     _touch(os.path.join(dok, "Strona_www", "src", "index.html"), "2024-02-02 10:00")
+    # 3b) repozytorium pobrane jako ZIP z GitHuba (bez .git!)
+    for n in ("README.md", "LICENSE", "src/app.py", "src/util.py"):
+        _touch(os.path.join(dok, "narzedzie-main", *n.split("/")), "2024-05-05 10:00")
     # 4) zwykły, ładny folder przedmiotu
     for n in ("wyklad_01.pdf", "wyklad_02.pdf", "projekt_zaliczeniowy.docx"):
         _touch(os.path.join(dok, "Semestr_3_Antropologia", n), "2024-10-15 10:00")
@@ -109,6 +113,8 @@ def example_plan(skan: dict) -> dict:
               "Sesja RAW/JPG z jednego dnia"),
             f("Zin_Projekt", "ZOSTAW", why="Plik-kłódka"),
             f("Strona_www", "PRZENIES_W_CALOSCI", "30_TWORCZOSC/Projekty/Strona_www", "Projekt kodu"),
+            f("narzedzie-main", "PRZENIES_W_CALOSCI", "30_TWORCZOSC/Projekty/narzedzie-main",
+              "Repozytorium z GitHuba (ZIP) — tylko w całości"),
             f("Semestr_3_Antropologia", "PRZENIES_W_CALOSCI", "10_STUDIA/Semestr_3/Antropologia"),
             f("stare_rzeczy", "ROZPAKUJ", why="Mieszanina luźnych plików"),
             f("stare_rzeczy/zdjecia_z_telefonu", "PRZENIES_W_CALOSCI", "50_FOTOGRAFIA/Telefon/2022-07"),
@@ -128,6 +134,7 @@ def example_plan(skan: dict) -> dict:
             {"id": "R6", "nazwa": "Warsztaty", "gdy": {"slowa": ["warsztat"]}, "cel": "20_WARSZTATY/_Luzne/{rok}"},
             {"id": "R7", "nazwa": "Zdjęcia luzem", "gdy": {"rozszerzenia": [".jpg", ".jpeg", ".heic", ".png"]},
              "cel": "50_FOTOGRAFIA/_Luzne/{rok}"},
+            {"id": "R9", "nazwa": "Nagrania", "gdy": {"rozszerzenia": [".wav"]}, "cel": "30_TWORCZOSC/Nagrania"},
             {"id": "R8", "nazwa": "Instalatory", "gdy": {"rozszerzenia": [".exe", ".msi", ".dmg", ".pkg"]},
              "cel": "_DO_PRZEJRZENIA/Instalatory"},
         ],

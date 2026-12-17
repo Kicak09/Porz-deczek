@@ -19,6 +19,16 @@ from .fsutil import (ATOMIC_DIR_EXT, LOCK_NAMES, cloud_root_of, cloud_roots, day
                      validate_rel, walk_stats)
 from .schemas import validate_plan
 
+# Pliki towarzyszące — bez pliku głównego tracą sens (analizy Abletona, edycje Lightrooma, napisy…)
+SIDECAR_EXT = {".asd", ".xmp", ".srt", ".vtt", ".ass", ".ssa", ".sub", ".idx", ".aae", ".thm",
+               ".lrv", ".cue", ".sfk", ".pkf", ".reapeaks", ".pek", ".dop", ".pp3", ".on1",
+               ".exo", ".lrf", ".nfo"}
+
+
+def is_sidecar(name: str) -> bool:
+    return os.path.splitext(name.casefold())[1] in SIDECAR_EXT
+
+
 UNLOCKABLE = {"ZABLOKOWANE", "WYMAGA_POBRANIA", "NIEAKTUALNE"}
 
 
@@ -181,7 +191,7 @@ def compile_plan(skan: dict, plan: dict, unlocked=None, cfg=None) -> dict:
         _finalize(r, unlocked)
 
     # ---------------------------------------------------------------- pliki
-    def file_row(rid, path, st, src_ids, src_name, kid, scan_entry=None, extra_info=None) -> Row:
+    def file_row(rid, path, st, src_ids, src_name, kid, scan_entry=None, extra_info=None, force=None) -> Row:
         name = os.path.basename(path)
         f = {"nazwa": name, "roz": os.path.splitext(name)[1].casefold() if not stat.S_ISDIR(st.st_mode) else
              os.path.splitext(name)[1].casefold(), "mod": day(st.st_mtime_ns),
@@ -198,7 +208,9 @@ def compile_plan(skan: dict, plan: dict, unlocked=None, cfg=None) -> dict:
             r["odcisk"] = {"folder": False, "rozmiar": st.st_size, "mtime_ns": st.st_mtime_ns}
             online = 1 if is_online_only(st, name) else 0
         ex = exceptions.get(rid)
-        if ex:
+        if force is not None and not (ex and ex.get("zrodlo") == "UI"):
+            cel, r["zrodlo_decyzji"] = force
+        elif ex:
             cel = ex.get("cel") if ex["decyzja"] == "PRZENIES" else None
             r["zrodlo_decyzji"] = "UI" if ex.get("zrodlo") == "UI" else "wyjątek w planie"
             r["uzasadnienie"] = ex.get("uzasadnienie")
@@ -241,6 +253,7 @@ def compile_plan(skan: dict, plan: dict, unlocked=None, cfg=None) -> dict:
         return items
 
     file_rows: list[Row] = []
+    pending = []   # (rid, path, st, src_ids, src_name, kid, entry, info)
     loose_by_key = {(f["k"], name_key(f["nazwa"])): f for f in skan["luzne_pliki"]}
     truncated = {a["k"] for a in skan.get("luzne_agregaty", [])}
     for kid, k in roots.items():
@@ -253,16 +266,14 @@ def compile_plan(skan: dict, plan: dict, unlocked=None, cfg=None) -> dict:
             entry = loose_by_key.get((kid, nk))
             present.add(nk)
             if entry:
-                rid = entry["id"]
-                r = file_row(rid, path, st, {kid}, os.path.basename(rpath) or kid, kid, entry)
+                pending.append((entry["id"], path, st, {kid}, os.path.basename(rpath) or kid, kid, entry, None))
             else:
                 rid = f"N:{kid}:{os.path.basename(path)}"
                 if kid in truncated or rid in exceptions:
-                    r = file_row(rid, path, st, {kid}, os.path.basename(rpath) or kid, kid)
+                    pending.append((rid, path, st, {kid}, os.path.basename(rpath) or kid, kid, None, None))
                 else:
-                    r = _row(rid=rid, z=to_json(path), korzen_id=kid, korzen=k["sciezka"],
-                             zrodlo_decyzji="nowy plik (nie było go w skanie)", bajty=st.st_size)
-            file_rows.append(r)
+                    file_rows.append(_row(rid=rid, z=to_json(path), korzen_id=kid, korzen=k["sciezka"],
+                                          zrodlo_decyzji="nowy plik (nie było go w skanie)", bajty=st.st_size))
         for (fk, nk), entry in loose_by_key.items():
             if fk == kid and nk not in present:
                 r = _row(rid=entry["id"], z=to_json(os.path.join(rpath, entry["nazwa"])), korzen_id=kid,
@@ -274,9 +285,42 @@ def compile_plan(skan: dict, plan: dict, unlocked=None, cfg=None) -> dict:
         c = cards[fr["rid"]]
         src = card_abs(c)
         for path, st in list_items(src):
-            rid = f"R:{c['id']}:{os.path.basename(path)}"
-            file_rows.append(file_row(rid, path, st, {c["id"], c["k"]}, os.path.basename(src), c["k"],
-                                      extra_info=f"z rozpakowania {c['id']}"))
+            pending.append((f"R:{c['id']}:{os.path.basename(path)}", path, st, {c["id"], c["k"]},
+                            os.path.basename(src), c["k"], None, f"z rozpakowania {c['id']}"))
+
+    # Pliki towarzyszące (np. utwor.wav.asd, film.srt, IMG_1.xmp) zawsze idą za plikiem głównym.
+    by_dir: dict[str, dict[str, tuple]] = {}
+    for it in pending:
+        by_dir.setdefault(path_key(os.path.dirname(it[1])), {})[name_key(os.path.basename(it[1]))] = it
+    main_of = {}
+    for d, items in by_dir.items():
+        stems = {}
+        for nk, it in items.items():
+            if not is_sidecar(nk):
+                stems.setdefault(os.path.splitext(nk)[0], nk)
+        for nk, it in items.items():
+            if not is_sidecar(nk):
+                continue
+            stem, _ = os.path.splitext(nk)
+            if stem in items and not is_sidecar(stem):      # „utwor.wav.asd” → „utwor.wav”
+                main_of[it[0]] = items[stem]
+            elif stem in stems:                              # „film.srt” → „film.mp4”
+                main_of[it[0]] = items[stems[stem]]
+    built = {}
+    for it in pending:
+        if it[0] not in main_of:
+            r = file_row(*it[:7], extra_info=it[7])
+            built[it[0]] = r
+            file_rows.append(r)
+    for it in pending:
+        if it[0] in main_of:
+            m = main_of[it[0]]
+            mr = built.get(m[0])
+            label = f"razem z „{os.path.basename(m[1])}”"
+            force = (mr["cel"] if mr and mr["decyzja"] == "PRZENIES" else None, label)
+            r = file_row(*it[:7], extra_info=it[7], force=force)
+            r["towarzyszy"] = m[0]
+            file_rows.append(r)
     for r in file_rows:
         _finalize(r, unlocked)
 

@@ -323,3 +323,25 @@ class TestSystemowe(unittest.TestCase):
                 self.assertEqual(gl.count(2), 15)  # i cały poziom 2, zanim zacznie się 3
             finally:
                 os.environ.pop("PORZADEK_DANE", None)
+
+
+class TestRazem(Base):
+    def test_repo_z_githuba_bez_git_jest_chronione(self):
+        c = {x["sciezka"]: x for x in self.sb["skan"]["foldery"]}
+        self.assertIn("KOD", c["narzedzie-main"]["sygnaly"])
+        self.assertEqual(c["narzedzie-main"]["ochrona"], "WYSOKA")
+        plan = json.loads(json.dumps(self.sb["plan"]))
+        for f in plan["foldery"]:
+            if f["sciezka"] == "narzedzie-main":
+                f.pop("cel")
+                f["decyzja"] = "ROZPAKUJ"
+        k = self.compile(plan)
+        self.assertEqual(self.row(k, c["narzedzie-main"]["id"])["status"], "ZABLOKOWANE")
+
+    def test_plik_towarzyszacy_idzie_za_glownym(self):
+        k = self.compile()
+        wav = next(r for r in k["wiersze"] if r["z"].endswith("proba_wokalu.wav"))
+        asd = next(r for r in k["wiersze"] if r["z"].endswith("proba_wokalu.wav.asd"))
+        self.assertIn("30_TWORCZOSC/Nagrania", wav["do"])
+        self.assertEqual(os.path.dirname(asd["do"]), os.path.dirname(wav["do"]))
+        self.assertIn("razem z", asd["zrodlo_decyzji"])
