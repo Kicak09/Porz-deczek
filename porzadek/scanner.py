@@ -12,7 +12,7 @@ import time
 from collections import Counter
 
 from . import config, heuristics as H
-from .fsutil import (SKIP_DIR_NAMES, LOCK_NAMES, cloud_root_of, cloud_roots, day, is_atomic_dir,
+from .fsutil import (SKIP_DIR_NAMES, system_reason, LOCK_NAMES, cloud_root_of, cloud_roots, day, is_atomic_dir,
                      is_junk, is_link_stat, is_online_only, is_within, lp, to_json, walk_stats)
 
 
@@ -45,6 +45,7 @@ class Scanner:
     # ----------------------------------------------------------------------------------
     def run(self) -> dict:
         t0 = time.time()
+        check_roots([r["sciezka"] for r in self.roots])
         korzenie = []
         for i, r in enumerate(self.roots, 1):
             kid = f"K{i}"
@@ -58,6 +59,13 @@ class Scanner:
             # wykluczenia obejmujące sam korzeń (np. piaskownica w katalogu danych) nie mają sensu
             self.excluded = [x for x in self._excluded_all if not is_within(path, x)]
             self._dir(path, "", 0, kid, r.get("rola") == "balagan", priv, emit=True)
+        # limit wizytówek: najpierw płytsze poziomy WSZYSTKICH korzeni (zbiór domknięty w górę)
+        trimmed = 0
+        if len(self.cards) > self.max_cards:
+            order = sorted(range(len(self.cards)), key=lambda i: (self.cards[i]["gl"], i))
+            keep = set(order[:self.max_cards])
+            trimmed = len(self.cards) - self.max_cards
+            self.cards = [c for i, c in enumerate(self.cards) if i in keep]
         # identyfikatory nadawane na końcu: stabilnie, bez dziur
         for i, c in enumerate(self.cards, 1):
             c["id"] = f"F{i:04d}"
@@ -80,6 +88,8 @@ class Scanner:
             "pominiete": self.skipped[:500],
             "statystyki": {"folderow": self.dirs_done, "plikow": self.files_seen,
                            "kart_folderow": len(self.cards), "luznych": len(self.loose),
+                           "pominiete_wizytowki_glebokie": trimmed,
+                           "pominiete_systemowe": sum(1 for x in self.skipped if x["powod"] == "SYSTEMOWY"),
                            "czas_s": round(time.time() - t0, 2)},
         }
 
@@ -120,6 +130,10 @@ class Scanner:
             if stat.S_ISDIR(st.st_mode) and not is_link_stat(st):
                 child = os.path.join(abs_path, e.name)
                 if e.name.casefold() in SKIP_DIR_NAMES:
+                    continue
+                sysr = system_reason(child)
+                if sysr:
+                    self.skipped.append({"sciezka": to_json(child), "powod": "SYSTEMOWY"})
                     continue
                 if any(is_within(child, x) for x in self.excluded):
                     self.skipped.append({"sciezka": to_json(child), "powod": "KATALOG_APLIKACJI_LUB_DOCELOWY"})
@@ -185,7 +199,7 @@ class Scanner:
         for sname in subdirs:
             child = os.path.join(abs_path, sname)
             crel = f"{rel}/{sname}" if rel else sname
-            can_emit = child_emit and len(self.cards) < self.max_cards
+            can_emit = child_emit
             r = self._dir(child, crel, depth + 1, kid, False,
                           private or any(is_within(child, p) for p in self.private), can_emit)
             if r is None:
@@ -242,6 +256,19 @@ class Scanner:
             a["n"] += 1
             a["min"] = min(a["min"], st.st_mtime_ns)
             a["max"] = max(a["max"], st.st_mtime_ns)
+
+
+def check_roots(paths) -> None:
+    """Korzenie nie mogą się zawierać (te same foldery dostałyby dwa ID) ani być systemowe."""
+    ab = [os.path.abspath(p) for p in paths]
+    for i, a in enumerate(ab):
+        r = system_reason(a)
+        if r:
+            raise ValueError(f"Nie można skanować: {to_json(a)} — {r}.")
+        for j, b in enumerate(ab):
+            if i != j and is_within(a, b):
+                raise ValueError(f"Folder {to_json(a)} leży wewnątrz {to_json(b)} — usuń jeden z nich z listy "
+                                 f"(inaczej te same pliki byłyby skanowane dwa razy).")
 
 
 def scan(roots, cel_bazowy, cfg, progress=None, cancel=None) -> dict:

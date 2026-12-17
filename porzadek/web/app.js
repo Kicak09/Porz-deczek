@@ -148,6 +148,9 @@ function addRoot(p) {
   const messy = /(downloads|pobrane|desktop|pulpit)\/?$/.test(low.replace(/\\/g, "/"));
   st.roots.push({ sciezka: p, rola: messy ? "balagan" : "zwykly", prywatny: false });
   renderRoots();
+  if (/^[a-z]:[\\/]?$/i.test(p) || p === "/") {
+    toast("Skanujesz cały dysk: foldery systemowe i programów (Windows, Program Files, AppData, Games…) zostaną pominięte. Lepiej wskazać konkretne foldery z danymi.", 9000);
+  }
 }
 $("#root-add").addEventListener("click", () => { addRoot($("#root-input").value); $("#root-input").value = ""; });
 $("#root-input").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#root-add").click(); });

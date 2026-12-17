@@ -281,3 +281,45 @@ class TestStraznik(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSystemowe(unittest.TestCase):
+    def test_rozpoznawanie_folderow_systemowych(self):
+        root = os.path.abspath(os.sep)
+        home = os.path.expanduser("~")
+        self.assertTrue(fsutil.system_reason(os.path.join(root, "Program Files (x86)", "Steam")))
+        self.assertTrue(fsutil.system_reason(os.path.join(root, "Windows")))
+        self.assertTrue(fsutil.system_reason(os.path.join(root, "$SysReset")))
+        self.assertTrue(fsutil.system_reason(os.path.join(home, "AppData", "Local")))
+        self.assertIsNone(fsutil.system_reason(os.path.join(home, "Documents", "Studia")))
+        self.assertIsNone(fsutil.system_reason(os.path.join(root, "Dane", "Zdjecia")))
+        if fsutil.IS_MAC:
+            self.assertIsNone(fsutil.system_reason("/Volumes/Dysk/Zdjecia"))
+        self.assertTrue(fsutil.known_folder_reason(os.path.join(home, "Documents")))
+        self.assertIsNone(fsutil.known_folder_reason(os.path.join(home, "Documents", "Studia")))
+
+    def test_nakladajace_sie_korzenie_odrzucone(self):
+        with tempfile.TemporaryDirectory() as t:
+            sub = os.path.join(t, "a")
+            os.mkdir(sub)
+            with self.assertRaises(ValueError):
+                scanner.check_roots([t, sub])
+
+    def test_limit_wizytowek_najpierw_plytkie(self):
+        with tempfile.TemporaryDirectory() as t:
+            os.environ["PORZADEK_DANE"] = os.path.join(t, "dane")
+            try:
+                for i in range(3):
+                    d = os.path.join(t, "src", f"k{i}")
+                    for j in range(5):
+                        os.makedirs(os.path.join(d, f"g{j}", "a", "b"))
+                        open(os.path.join(d, f"g{j}", "a", "b", "x.txt"), "w").close()
+                cfg = config.load()
+                cfg["limity"]["max_folderow"] = 20
+                s = scanner.scan([{"sciezka": os.path.join(t, "src")}], os.path.join(t, "cel"), cfg)
+                self.assertEqual(len(s["foldery"]), 20)
+                gl = [c["gl"] for c in s["foldery"]]
+                self.assertEqual(gl.count(1), 3)   # wszystkie korzenie poziomu 1
+                self.assertEqual(gl.count(2), 15)  # i cały poziom 2, zanim zacznie się 3
+            finally:
+                os.environ.pop("PORZADEK_DANE", None)

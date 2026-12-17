@@ -47,6 +47,67 @@ ATOMIC_DIR_EXT = {
 }
 ATOMIC_DIR_NAMES = {".git", ".svn", ".hg", "node_modules", ".venv", "venv", ".idea", ".vscode"}
 
+# Foldery systemowe/programów: skaner je pomija, planner nigdy ich nie przenosi.
+_SYS_WIN = {
+    "windows", "windows.old", "program files", "program files (x86)", "programdata", "recovery",
+    "perflogs", "msocache", "intel", "amd", "nvidia", "drivers", "driver", "inetpub", "xboxgames",
+    "config.msi", "esd", "onedrivetemp", "games", "steamlibrary", "epic games", "riot games",
+    "gog games", "cygwin64", "msys64",
+}
+_SYS_MAC = {"system", "applications", "library", "private", "usr", "bin", "sbin", "etc", "var",
+            "opt", "dev", "cores"}
+_SYS_LINUX = {"usr", "bin", "sbin", "etc", "var", "opt", "dev", "proc", "sys", "boot", "lib",
+              "lib64", "snap", "run", "srv"}
+SYSTEM_AT_DRIVE_ROOT = _SYS_WIN | (_SYS_MAC if IS_MAC else set()) | \
+    (_SYS_LINUX if not IS_WIN and not IS_MAC else set())
+SYSTEM_IN_USERS = {"default", "default user", "public", "all users", "defaultapppool"}
+SYSTEM_IN_HOME = {"appdata", ".cache", ".config", ".local", "ntuser.dat"} | ({"library"} if IS_MAC else set())
+SYSTEM_ANYWHERE = {"appdata", "program files", "program files (x86)", "windowsapps"}
+# Foldery specjalne profilu: nie wolno ich przenosić w całości (Windows/macOS by się „zgubił”).
+KNOWN_FOLDERS = {"desktop", "documents", "downloads", "pictures", "music", "videos", "movies",
+                 "onedrive", "favorites", "contacts", "links", "saved games", "searches",
+                 "3d objects", "pulpit", "dokumenty", "pobrane", "obrazy", "muzyka", "wideo"}
+
+
+def system_reason(p: str) -> str | None:
+    """Zwraca powód, jeśli ścieżka jest folderem systemowym/programów (lub leży w nim)."""
+    cur = os.path.abspath(p)
+    import tempfile
+    from . import config
+    if is_within(cur, config.data_dir()) or is_within(cur, tempfile.gettempdir()):
+        return None  # własne dane aplikacji (piaskownica) i katalog tymczasowy
+    home = path_key(os.path.expanduser("~"))
+    while True:
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            return None
+        name = os.path.basename(cur).casefold()
+        if name.startswith("$") or name in SYSTEM_ANYWHERE:
+            return f"folder systemowy „{os.path.basename(cur)}”"
+        if os.path.dirname(parent) == parent and name in SYSTEM_AT_DRIVE_ROOT:
+            return f"folder systemowy/programów „{os.path.basename(cur)}”"
+        if os.path.basename(parent).casefold() in ("users", "użytkownicy") and name in SYSTEM_IN_USERS:
+            return f"profil systemowy „{os.path.basename(cur)}”"
+        if path_key(parent) == home and name in SYSTEM_IN_HOME:
+            return f"folder systemowy profilu „{os.path.basename(cur)}”"
+        cur = parent
+
+
+def known_folder_reason(p: str) -> str | None:
+    cur = os.path.abspath(p)
+    name = os.path.basename(cur).casefold()
+    parent = os.path.dirname(cur)
+    home = path_key(os.path.expanduser("~"))
+    is_profile = path_key(parent) == home or os.path.basename(os.path.dirname(parent)).casefold() in ("users", "użytkownicy")
+    if name in KNOWN_FOLDERS and (is_profile or name == "onedrive" or name.startswith("onedrive")):
+        return f"„{os.path.basename(cur)}” to folder specjalny profilu — można go rozpakować, ale nie przenieść w całości"
+    if os.path.dirname(parent) == parent and name in ("users", "użytkownicy"):
+        return "folder Users zawiera profile użytkowników"
+    if os.path.basename(parent).casefold() in ("users", "użytkownicy"):
+        return "to cały profil użytkownika"
+    return None
+
+
 _WIN_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
                  *(f"LPT{i}" for i in range(1, 10))}
 _BAD_CHARS = re.compile(r'[<>:"|?*\x00-\x1f]')

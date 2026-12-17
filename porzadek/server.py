@@ -262,6 +262,7 @@ def make_handler(S: State):
                     if not os.path.isdir(p):
                         raise ValueError(f"Folder nie istnieje: {r.get('sciezka')}")
                     r["sciezka"] = p
+                scanner.check_roots([r["sciezka"] for r in roots])
                 cfg = config.load()
                 cfg["cel_bazowy"] = to_json(cel)
                 cfg["ostatnie_korzenie"] = [{"sciezka": to_json(r["sciezka"]), "rola": r.get("rola", "zwykly"),

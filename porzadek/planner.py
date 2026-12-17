@@ -15,6 +15,7 @@ from . import rules as R
 from .fsutil import (ATOMIC_DIR_EXT, LOCK_NAMES, cloud_root_of, cloud_roots, day, device_of,
                      dir_keys, from_json, is_junk, is_link_stat, is_online_only, is_within,
                      lexists, isdir_nolink, lp, name_key, path_key, to_json, unique_name,
+                     system_reason, known_folder_reason,
                      validate_rel, walk_stats)
 from .schemas import validate_plan
 
@@ -135,7 +136,13 @@ def compile_plan(skan: dict, plan: dict, unlocked=None, cfg=None) -> dict:
                 r["info"] = f"przenoszony razem z {anc}"
             elif ad == "ZOSTAW" and r["decyzja"] != "ZOSTAW":
                 r.problem("BLAD", f"sprzeczność: folder nadrzędny {anc} ma decyzję ZOSTAW", False)
+        sysr = system_reason(src)
+        if sysr and r["decyzja"] != "ZOSTAW":
+            r.problem("BLAD", f"{sysr} — aplikacja nigdy go nie rusza", False)
         if r["decyzja"] == "PRZENIES_W_CALOSCI":
+            kf = known_folder_reason(src)
+            if kf:
+                r.problem("BLAD", kf, False)
             r["cel"] = d["cel"]
             dst = check_target(r, d["cel"], "", folder=True)
             if any(is_within(x, src) for x in forbidden):
