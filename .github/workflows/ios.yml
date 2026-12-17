@@ -101,7 +101,7 @@ jobs:
         working-directory: ios
         run: |
           set -o pipefail
-          drzewo() { D=$(xcrun simctl get_app_container "$UDID" pl.porzadek.mobile data); (cd "$D/Documents/Piaskownica" && find . -type f | sort); }
+          drzewo() { D=$(xcrun simctl get_app_container "$UDID" pl.porzadek.mobile data); (cd "$D/Documents/Piaskownica" && find . -type f | python3 -c "import sys,unicodedata; print(''.join(sorted(unicodedata.normalize('NFC', l) for l in sys.stdin)), end='')"); }
           etap() { xcodebuild test-without-building -project PorzadekMobile.xcodeproj -scheme PorzadekMobile \
             -destination "id=$UDID" -derivedDataPath simbuild -resultBundlePath "wyniki/$1.xcresult" \
             -only-testing:"PorzadekMobileUITests/UITests/$1" | grep -E "Test Case|error|failed|passed|XCTAssert" ; }
