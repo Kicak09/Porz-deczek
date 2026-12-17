@@ -42,8 +42,13 @@ final class UITests: XCTestCase {
         // Kreator przy pierwszym uruchomieniu.
         XCTAssertTrue(app.navigationBars["Witaj w Porządku"].waitForExistence(timeout: 20), "brak kreatora")
         shot("0-kreator")
-        let styl = app.buttons["Jak na komputerze"].waitForExistence(timeout: 5) ? app.buttons["Jak na komputerze"] : app.staticTexts["Jak na komputerze"]
-        tap(styl, "styl: jak na komputerze")
+        // Arkusz kreatora przewijamy zwykłym gestem (opcje stylu są na dole).
+        let styl = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Jak na komputerze'")).firstMatch
+        var n = 0
+        while !(styl.exists && styl.isHittable) && n < 6 { app.swipeUp(); usleep(600_000); n += 1 }
+        XCTAssertTrue(styl.exists, "nie znaleziono: styl „Jak na komputerze”")
+        shot("0-kreator-styl")
+        styl.tap()
         app.navigationBars.buttons["Dalej"].tap()
         XCTAssertTrue(app.navigationBars["Twoje foldery"].waitForExistence(timeout: 10))
         shot("0-kreator-foldery")
