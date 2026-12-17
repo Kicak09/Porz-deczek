@@ -1,0 +1,60 @@
+name: iOS (Porządek Mobile)
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+          xcodebuild -version
+      - name: Testy rdzenia
+        working-directory: ios/Core
+        run: swift test
+      - name: Projekt Xcode
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Budowanie (bez podpisu)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project PorzadekMobile.xcodeproj -scheme PorzadekMobile -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -80
+      - name: Paczka .ipa
+        working-directory: ios
+        run: |
+          V=$(grep MARKETING_VERSION project.yml | head -1 | sed -E 's/.*"(.*)"/\1/')
+          echo "V=$V" >> "$GITHUB_ENV"
+          APP=build/Build/Products/Release-iphoneos/PorzadekMobile.app
+          test -d "$APP"
+          /usr/libexec/PlistBuddy -c "Print CFBundleDisplayName" "$APP/Info.plist"
+          mkdir -p out/Payload && cp -R "$APP" out/Payload/
+          (cd out && zip -qry "PorzadekMobile-$V.ipa" Payload)
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PorzadekMobile-ipa
+          path: ios/out/*.ipa
+      - name: Wydanie
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          T="mobile-v$V"
+          gh release view "$T" >/dev/null 2>&1 || gh release create "$T" --target "$GITHUB_SHA" --title "Porządek Mobile $V (iPhone/iPad)" --notes "Plik .ipa bez podpisu — instalacja przez Sideloadly (podpisuje go Twoim Apple ID). Darmowe Apple ID: aplikację trzeba odświeżać co 7 dni (Sideloadly robi to automatycznie)."
+          gh release upload "$T" "ios/out/PorzadekMobile-$V.ipa" --clobber

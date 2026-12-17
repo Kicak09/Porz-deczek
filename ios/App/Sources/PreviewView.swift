@@ -1,0 +1,144 @@
+import SwiftUI
+import PorzadekCore
+
+struct PreviewView: View {
+    @EnvironmentObject var store: Store
+    @State private var editing: Op?
+    @State private var filter = ""
+
+    var body: some View {
+        let c = store.compiled ?? Compiled(bledy: [], ostrzezenia: [], ops: [], hash: "")
+        let q = Util.fold(filter)
+        let ops = q.isEmpty ? c.ops : c.ops.filter { Util.fold($0.src + " " + ($0.dst ?? "")).contains(q) }
+        let move = ops.filter { $0.wykonywalna }
+        let blocked = ops.filter { $0.status == .zablokowane }
+        let errs = ops.filter { $0.status == .blad || $0.status == .nieaktualne }
+        let unpack = ops.filter { $0.status == .rozpakuj }
+        let stay = ops.filter { !$0.wykonywalna && ($0.status == .zostaw || ($0.status == .ok)) }
+
+        List {
+            if !c.bledy.isEmpty {
+                Section("Błędy planu — popraw plan i wczytaj ponownie") {
+                    ForEach(c.bledy, id: \.self) { Text($0).font(.footnote).foregroundStyle(.red) }
+                }
+            }
+            if !c.ostrzezenia.isEmpty {
+                Section("Ostrzeżenia") {
+                    ForEach(c.ostrzezenia, id: \.self) { Text($0).font(.footnote).foregroundStyle(.yellow) }
+                }
+            }
+            if !store.autoProtected.isEmpty {
+                Section {
+                    Text("Nie przenoszę \(store.autoProtected.count) całych folderów z najwyższego poziomu — mogą należeć do innych aplikacji. Stuknij folder, żeby to zmienić, albo wyłącz ochronę w Ustawieniach.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            group("Zostanie przeniesione", move, color: .accentColor)
+            group("Zablokowane (bezpieczeństwo)", blocked, color: .orange)
+            group("Błędy / nieaktualne", errs, color: .red)
+            group("Rozpakowywane foldery", unpack, color: .blue)
+            group("Zostaje na miejscu", stay, color: .secondary, limit: 300)
+        }
+        .searchable(text: $filter, prompt: "Szukaj nazwy")
+        .navigationTitle("Podgląd")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $editing) { op in OpEditSheet(op: op) }
+    }
+
+    @ViewBuilder
+    func group(_ title: String, _ ops: [Op], color: Color, limit: Int = 5000) -> some View {
+        if !ops.isEmpty {
+            Section {
+                ForEach(ops.prefix(limit)) { op in
+                    Button { editing = op } label: { OpRow(op: op, color: color, protected: store.autoProtected.contains(op.id)) }
+                }
+                if ops.count > limit { Text("… i \(ops.count - limit) więcej (użyj wyszukiwania)").font(.caption).foregroundStyle(.secondary) }
+            } header: { Text("\(title) (\(ops.count))") }
+        }
+    }
+}
+
+struct OpRow: View {
+    let op: Op
+    let color: Color
+    var protected = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Image(systemName: op.kind == .folder ? "folder.fill" : "doc").foregroundStyle(color)
+                Text(op.src).font(.subheadline).foregroundStyle(.primary).lineLimit(2)
+            }
+            if let d = op.dst, op.wykonywalna {
+                Text("→ " + Util.parent(d).replacingOccurrences(of: "/", with: " / "))
+                    .font(.caption).foregroundStyle(color).lineLimit(2)
+                if Util.base(d) != Util.base(op.src) {
+                    Text("jako „\(Util.base(d))” (nazwa zajęta)").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            let info = [protected ? "chroniony folder najwyższego poziomu" : op.powod, op.zrodlo, op.towarzyszy.map { "razem z \($0)" } ?? ""]
+                .filter { !$0.isEmpty }.joined(separator: " · ")
+            if !info.isEmpty { Text(info).font(.caption2).foregroundStyle(.secondary).lineLimit(3) }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+struct OpEditSheet: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) var dismiss
+    let op: Op
+    @State private var top = ""
+    @State private var sub = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Element") {
+                    Text(op.src)
+                    if let d = op.dst, op.wykonywalna { LabeledContent("Cel", value: d) }
+                    if !op.powod.isEmpty { Text(op.powod).font(.footnote).foregroundStyle(.secondary) }
+                    LabeledContent("Decyzja", value: op.zrodlo)
+                }
+                Section {
+                    Button { store.setOverride(op.id, Override(zostaw: true)); dismiss() } label: {
+                        Label("Zostaw na miejscu", systemImage: "hand.raised")
+                    }
+                    if op.odblokowywalne {
+                        Button(role: .destructive) {
+                            var ov = store.overrides[op.id] ?? Override(); ov.odblokuj = true; ov.zostaw = false
+                            store.setOverride(op.id, ov); dismiss()
+                        } label: { Label("Odblokuj mimo ostrzeżenia", systemImage: "lock.open") }
+                    }
+                    if store.overrides[op.id] != nil {
+                        Button { store.setOverride(op.id, nil); dismiss() } label: {
+                            Label(store.autoProtected.contains(op.id) ? "Przenieś zgodnie z planem" : "Przywróć decyzję z planu",
+                                  systemImage: "arrow.uturn.backward")
+                        }
+                    }
+                }
+                Section {
+                    Picker("Folder główny", selection: $top) {
+                        Text("—").tag("")
+                        ForEach(store.scan?.struktura ?? Util.structureDefault, id: \.self) { Text($0).tag($0) }
+                    }
+                    TextField("podfolder (opcjonalnie), np. Dokumenty/2025", text: $sub)
+                        .autocorrectionDisabled().textInputAutocapitalization(.never)
+                    if !top.isEmpty { Text(Util.opisy[top] ?? "").font(.caption).foregroundStyle(.secondary) }
+                    Button("Przenieś tutaj") {
+                        var path = top
+                        let s = sub.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                        if !s.isEmpty { path = Util.join(path, s) }
+                        if op.kind == .folder { path = Util.join(path, Util.base(op.src)) }
+                        store.setOverride(op.id, Override(cel: path)); dismiss()
+                    }
+                    .disabled(top.isEmpty)
+                } header: { Text("Przenieś gdzie indziej") } footer: {
+                    Text(op.kind == .folder ? "Folder zostanie przeniesiony w całości, z nazwą." : "Plik trafi do wybranego folderu (nazwa bez zmian).")
+                }
+            }
+            .navigationTitle(op.kind == .folder ? "Folder" : "Plik")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Zamknij") { dismiss() } } }
+        }
+    }
+}

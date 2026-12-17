@@ -4,3 +4,8 @@ __pycache__/
 build/
 dist/
 *.spec
+ios/build/
+ios/out/
+ios/PorzadekMobile.xcodeproj/
+ios/App/Info.plist
+ios/Core/.build/
