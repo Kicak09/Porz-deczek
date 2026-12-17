@@ -1,0 +1,4 @@
+.build/
+wynik*.json
+persony.json
+holdout.json

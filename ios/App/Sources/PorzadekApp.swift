@@ -17,14 +17,17 @@ struct PorzadekApp: App {
 struct RootView: View {
     @EnvironmentObject var store: Store
     var body: some View {
-        TabView {
+        TabView(selection: $store.tab) {
             NavigationStack { HomeView() }
-                .tabItem { Label("Porządek", systemImage: "square.stack.3d.up") }
+                .tabItem { Label("Porządek", systemImage: "square.stack.3d.up") }.tag(0)
             NavigationStack { HistoryView() }
-                .tabItem { Label("Historia", systemImage: "clock.arrow.circlepath") }
+                .tabItem { Label("Historia", systemImage: "clock.arrow.circlepath") }.tag(1)
             NavigationStack { SettingsView() }
-                .tabItem { Label("Ustawienia", systemImage: "gearshape") }
+                .tabItem { Label("Ustawienia", systemImage: "gearshape") }.tag(2)
         }
+        .sheet(isPresented: $store.needsOnboarding) { OnboardingView() }
+        .sheet(item: $store.incoming) { inc in IncomingSheet(inc: inc) }
+        .onOpenURL { store.receive($0) }
         .overlay {
             if let b = store.busy {
                 ZStack {

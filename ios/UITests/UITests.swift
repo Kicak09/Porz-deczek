@@ -37,7 +37,17 @@ final class UITests: XCTestCase {
     }
 
     func test1_Start() {
+        // Kreator przy pierwszym uruchomieniu.
+        XCTAssertTrue(app.navigationBars["Witaj w Porządku"].waitForExistence(timeout: 20), "brak kreatora")
+        shot("0-kreator")
+        let styl = app.buttons["Jak na komputerze"].waitForExistence(timeout: 5) ? app.buttons["Jak na komputerze"] : app.staticTexts["Jak na komputerze"]
+        tap(styl, "styl: jak na komputerze")
+        app.navigationBars.buttons["Dalej"].tap()
+        XCTAssertTrue(app.navigationBars["Twoje foldery"].waitForExistence(timeout: 10))
+        shot("0-kreator-foldery")
+        app.navigationBars.buttons["Gotowe"].tap()
         XCTAssertTrue(app.staticTexts["Piaskownica (próbna)"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Szybki porządek"].exists)
         shot("1-start")
     }
 

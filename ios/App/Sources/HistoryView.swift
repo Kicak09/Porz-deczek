@@ -94,13 +94,10 @@ struct SettingsView: View {
             } footer: {
                 Text("W „Na moim iPhonie/iPadzie” foldery najwyższego poziomu to często foldery innych aplikacji. Gdy włączone, nie są przenoszone w całości (pliki z nich nadal mogą być porządkowane, jeśli plan je rozpakowuje).")
             }
-            Section("Struktura docelowa") {
-                ForEach(Util.structureDefault, id: \.self) { f in
-                    VStack(alignment: .leading) {
-                        Text(f).font(.subheadline.monospaced())
-                        if let o = Util.opisy[f] { Text(o).font(.caption).foregroundStyle(.secondary) }
-                    }
-                }
+            Section("Porządkowanie") {
+                NavigationLink("Struktura folderów") { ProfileSettingsView() }
+                NavigationLink("Nauczone reguły (\(store.profile.nauczone.count))") { LearnedRulesView() }
+                Button("Uruchom kreator ponownie") { store.needsOnboarding = true }
             }
             Section {
                 Button("Uzupełnij piaskownicę przykładowymi plikami") { store.refillSandbox() }

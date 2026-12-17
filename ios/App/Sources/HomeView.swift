@@ -30,6 +30,14 @@ struct HomeView: View {
                 }
             }
 
+            Section {
+                Button { store.quickRun() } label: {
+                    Label("Szybki porządek", systemImage: "bolt.fill").font(.headline)
+                }
+            } footer: {
+                Text("Skan + plan automatyczny + podgląd — Ty tylko zatwierdzasz. Dostępne też w Skrótach (np. automatycznie w każdą niedzielę).")
+            }
+
             if store.unfinished.count > 0 {
                 Section {
                     NavigationLink { HistoryView() } label: {
@@ -97,6 +105,7 @@ struct HomeView: View {
             }
         }
         .navigationTitle("Porządek")
+        .navigationDestination(isPresented: $store.showPreview) { PreviewView() }
         .sheet(isPresented: $pasteSheet) { PastePlanSheet() }
         .fileImporter(isPresented: $pickPlan, allowedContentTypes: [.json, .plainText, .text]) { r in
             if case .success(let u) = r { store.loadPlan(fileURL: u) }

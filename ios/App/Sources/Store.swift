@@ -10,6 +10,15 @@ struct Location: Codable, Identifiable, Equatable, Hashable {
     var isSandbox: Bool { bookmark == nil }
 }
 
+struct Incoming: Identifiable {
+    let id = UUID()
+    var url: URL
+    var ownCopy: Bool
+    var cel: String
+    var roots: [String]
+    var zrodlo: String
+}
+
 struct Banner: Identifiable {
     let id = UUID()
     var title: String
@@ -65,15 +74,24 @@ final class Store: ObservableObject {
     @Published var lastResult: OpSummary?
     @Published var history: [OpSummary] = []
     @Published var unfinished: [String] = []
+    @Published var profile: Profile { didSet { saveProfile() } }
+    @Published var needsOnboarding: Bool
+    @Published var showPreview = false
+    @Published var incoming: Incoming?
     @Published var protectTop: Bool {
         didSet { UserDefaults.standard.set(protectTop, forKey: "protectTop"); if plan != nil { recompile(resetProtection: true) } }
     }
 
+    static weak var shared: Store?
+    @Published var tab = 0
     private var planRaw: [String: Any]?
     let hist = History(dataDir: Paths.data)
     static let sandboxLocation = Location(id: "piaskownica", name: "Piaskownica (próbna)", bookmark: nil)
 
     init() {
+        if let d = UserDefaults.standard.data(forKey: "profile"), let p = try? JSONDecoder().decode(Profile.self, from: d) {
+            profile = p; needsOnboarding = false
+        } else { profile = .studentBezNumerow; needsOnboarding = true }
         protectTop = UserDefaults.standard.object(forKey: "protectTop") as? Bool ?? true
         if let d = UserDefaults.standard.data(forKey: "locations"),
            let l = try? JSONDecoder().decode([Location].self, from: d) { locations = l }
@@ -85,6 +103,33 @@ final class Store: ObservableObject {
             try? Sandbox.create(at: Paths.sandbox)
         }
         refreshHistory()
+        Store.shared = self
+        if UserDefaults.standard.bool(forKey: "quickRunPending") {
+            UserDefaults.standard.set(false, forKey: "quickRunPending")
+            DispatchQueue.main.async { self.quickRun() }
+        }
+    }
+
+    func saveProfile() {
+        if let d = try? JSONEncoder().encode(profile) { UserDefaults.standard.set(d, forKey: "profile") }
+    }
+
+    func finishOnboarding(_ p: Profile) {
+        profile = p; needsOnboarding = false; clearScan()
+    }
+
+    /// Foldery, do których można skierować plik: role + Twoje foldery pierwszego poziomu.
+    var targetRoots: [String] {
+        guard let s = scan else { return profile.struktura }
+        var out = Rola.allCases.compactMap { AutoPlanner.folders(for: s, profile: profile)[$0] }
+        for r in Util.allowedRoots(s) where !out.contains(r) && !s.struktura.contains(r) { out.append(r) }
+        return out
+    }
+
+    func learn(fileName: String, cel: String) {
+        guard let r = Learn.rule(fileName: fileName, cel: cel) else { return }
+        profile.nauczone.removeAll { $0.slowa == r.slowa && $0.roz == r.roz }
+        profile.nauczone.append(r)
     }
 
     var current: Location { locations.first { $0.id == currentId } ?? Self.sandboxLocation }
@@ -130,13 +175,17 @@ final class Store: ObservableObject {
 
     // MARK: Skan
 
-    func runScan() {
+    func runScan(thenPlan: Bool = false) {
         let loc = current
+        let struktura = profile.struktura
         busy = "Skanuję „\(loc.name)”…"
         Task.detached(priority: .userInitiated) {
             do {
-                let s = try Access.with(loc) { url in Scanner(root: url, rootName: loc.name).scan() }
-                await MainActor.run { self.clearScan(); self.scan = s; self.busy = nil }
+                let s = try Access.with(loc) { url in Scanner(root: url, rootName: loc.name, struktura: struktura).scan() }
+                await MainActor.run {
+                    self.clearScan(); self.scan = s; self.busy = nil
+                    if thenPlan { self.autoPlan(showPreview: true) }
+                }
             } catch {
                 await self.fail("Skan nie powiódł się", error)
             }
@@ -155,7 +204,7 @@ final class Store: ObservableObject {
 
     func copyPrompt(withScan: Bool) {
         guard let s = scan else { return }
-        var t = Prompt.build(s.struktura)
+        var t = Prompt.build(profile, scan: s)
         if withScan, let d = try? Scanner.exportJSON(s) {
             t += "\n\nSKAN:\n```json\n" + String(decoding: d, as: UTF8.self) + "\n```\n"
         }
@@ -167,10 +216,16 @@ final class Store: ObservableObject {
 
     // MARK: Plan
 
-    func autoPlan() {
+    func autoPlan(showPreview: Bool = false) {
         guard let s = scan else { return }
-        plan = AutoPlanner.plan(for: s); planRaw = nil; planSource = "automatyczny"
-        overrides = [:]; recompile(resetProtection: true)
+        plan = AutoPlanner.plan(for: s, profile: profile); planRaw = nil; planSource = "automatyczny"
+        overrides = [:]; recompile(resetProtection: true, thenPreview: showPreview)
+    }
+
+    /// „Szybki porządek”: skan → plan automatyczny → podgląd do zatwierdzenia.
+    func quickRun() {
+        guard busy == nil, !needsOnboarding else { return }
+        tab = 0; runScan(thenPlan: true)
     }
 
     func loadPlan(text: String, source: String) {
@@ -199,7 +254,7 @@ final class Store: ObservableObject {
         recompile(resetProtection: false)
     }
 
-    func recompile(resetProtection: Bool) {
+    func recompile(resetProtection: Bool, thenPreview: Bool = false) {
         guard let s = scan, let p = plan else { return }
         let loc = current, raw = planRaw
         var startOvs = overrides
@@ -227,6 +282,7 @@ final class Store: ObservableObject {
                     self.overrides = finalOvs
                     if protect { self.autoProtected = prot }
                     self.compiled = c; self.busy = nil
+                    if thenPreview { self.showPreview = true }
                 }
             } catch { await self.fail("Podgląd nie powiódł się", error) }
         }
@@ -311,6 +367,56 @@ final class Store: ObservableObject {
             banner = Banner(title: "Piaskownica gotowa", text: "Uzupełniono brakujące przykładowe pliki. Nic nie zostało usunięte.")
             if current.isSandbox { clearScan() }
         } catch { banner = Banner(title: "Błąd", text: describe(error)) }
+    }
+
+    // MARK: Przyjmowanie plików („Udostępnij → Porządek”)
+
+    func receive(_ url: URL) {
+        guard url.isFileURL else { return }
+        let loc = current, prof = profile
+        let ownInbox = url.standardizedFileURL.path.hasPrefix(Paths.documents.appendingPathComponent("Inbox").standardizedFileURL.path)
+        busy = "Szukam miejsca dla „\(url.lastPathComponent)”…"
+        Task.detached(priority: .userInitiated) {
+            let ok = url.startAccessingSecurityScopedResource()
+            defer { if ok { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+                let mod = (attrs?[.modificationDate] as? Date) ?? Date()
+                let (cel, roots) = try Access.with(loc) { root -> (String, [String]) in
+                    let s = Scanner(root: root, rootName: loc.name, struktura: prof.struktura).scan()
+                    let rules = try AutoPlanner.rules(for: s, profile: prof).map { try CompiledRule($0) }
+                    let info = FileInfo(nazwa: url.lastPathComponent, roz: Util.ext(url.lastPathComponent), mod: Util.day(mod),
+                                        zrodlaIds: [], zrodloNazwa: "")
+                    let inbox = AutoPlanner.folders(for: s, profile: prof)[.inbox] ?? "00_INBOX"
+                    let d = Decide.decide(info, rules, inbox)
+                    var roots = Rola.allCases.compactMap { AutoPlanner.folders(for: s, profile: prof)[$0] }
+                    for r in Util.allowedRoots(s) where !roots.contains(r) && !s.struktura.contains(r) { roots.append(r) }
+                    return (d.cel ?? inbox, roots)
+                }
+                await MainActor.run {
+                    self.busy = nil
+                    self.incoming = Incoming(url: url, ownCopy: ownInbox, cel: cel, roots: roots, zrodlo: "")
+                }
+            } catch { await self.fail("Nie mogę przyjąć pliku", error) }
+        }
+    }
+
+    func saveIncoming(_ inc: Incoming, cel: String) {
+        let loc = current
+        incoming = nil
+        Task.detached(priority: .userInitiated) {
+            let ok = inc.url.startAccessingSecurityScopedResource()
+            defer { if ok { inc.url.stopAccessingSecurityScopedResource() } }
+            do {
+                let dst = try Access.with(loc) { root in
+                    try FS(root: root).importFile(from: inc.url, to: Util.join(cel, inc.url.lastPathComponent), move: inc.ownCopy)
+                }
+                await MainActor.run {
+                    if loc.id == self.currentId { self.clearScan() }
+                    self.banner = Banner(title: "Zapisano", text: "„\(Util.base(dst))” jest teraz w: \(loc.name) / \(Util.parent(dst))")
+                }
+            } catch { await self.fail("Nie udało się zapisać", error) }
+        }
     }
 
     private func fail(_ title: String, _ e: Error) async {

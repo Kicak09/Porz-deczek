@@ -91,6 +91,7 @@ struct OpEditSheet: View {
     let op: Op
     @State private var top = ""
     @State private var sub = ""
+    @State private var remember = true
 
     var body: some View {
         NavigationStack {
@@ -119,17 +120,13 @@ struct OpEditSheet: View {
                     }
                 }
                 Section {
-                    Picker("Folder główny", selection: $top) {
-                        Text("—").tag("")
-                        ForEach(store.scan?.struktura ?? Util.structureDefault, id: \.self) { Text($0).tag($0) }
+                    TargetPicker(roots: store.targetRoots, top: $top, sub: $sub)
+                    if op.kind == .file {
+                        Toggle("Zapamiętaj: podobne pliki też tutaj", isOn: $remember)
                     }
-                    TextField("podfolder (opcjonalnie), np. Dokumenty/2025", text: $sub)
-                        .autocorrectionDisabled().textInputAutocapitalization(.never)
-                    if !top.isEmpty { Text(Util.opisy[top] ?? "").font(.caption).foregroundStyle(.secondary) }
                     Button("Przenieś tutaj") {
-                        var path = top
-                        let s = sub.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                        if !s.isEmpty { path = Util.join(path, s) }
+                        var path = TargetPicker.path(top, sub)
+                        if op.kind == .file && remember { store.learn(fileName: Util.base(op.src), cel: path) }
                         if op.kind == .folder { path = Util.join(path, Util.base(op.src)) }
                         store.setOverride(op.id, Override(cel: path)); dismiss()
                     }

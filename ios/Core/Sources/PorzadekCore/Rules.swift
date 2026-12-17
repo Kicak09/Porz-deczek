@@ -13,7 +13,7 @@ public struct CompiledRule {
     public let nazwa: String
     let zrodla: Set<String>
     let roz: Set<String>
-    let slowa: [String]
+    let slowa: [(words: [String], prefix: Bool)]
     let rx: NSRegularExpression?
     let od: String?
     let do_: String?
@@ -24,7 +24,7 @@ public struct CompiledRule {
         zrodla = Set(r.gdy.zrodla ?? [])
         roz = Set((r.gdy.rozszerzenia ?? []).map { e in
             let l = e.lowercased(); return l.hasPrefix(".") ? l : "." + l })
-        slowa = (r.gdy.slowa ?? []).filter { !$0.isEmpty }.map(Util.fold)
+        slowa = (r.gdy.slowa ?? []).map(Util.keywordPattern).filter { !$0.words.isEmpty }
         if let x = r.gdy.regex, !x.isEmpty {
             rx = try RuleText.compileRegex(x)
         } else { rx = nil }
@@ -35,8 +35,8 @@ public struct CompiledRule {
         if !zrodla.isEmpty && zrodla.isDisjoint(with: f.zrodlaIds) { return false }
         if !roz.isEmpty && !roz.contains(f.roz) { return false }
         if !slowa.isEmpty {
-            let n = Util.fold(f.nazwa)
-            if !slowa.contains(where: { n.contains($0) }) { return false }
+            let n = Util.tokens(Util.stem(f.nazwa))
+            if !slowa.contains(where: { Util.wordMatch(n, $0) }) { return false }
         }
         if let rx = rx {
             let s = String(f.nazwa.prefix(300))

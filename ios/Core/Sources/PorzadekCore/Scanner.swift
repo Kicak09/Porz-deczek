@@ -61,7 +61,7 @@ public struct Scanner {
                 for ex in sub.examples.prefix(2) { childExamples.append(d.name + "/" + ex) }
             }
             let direct = fileEntries.map(\.name)
-            acc.examples = Array((direct.prefix(5) + childExamples).prefix(5))
+            acc.examples = Array((direct.prefix(8) + childExamples).prefix(8))
             sig = Heur.postSignals(sig, folderName: Util.base(rel), total: acc.files, mtMin: acc.mtMin, mtMax: acc.mtMax,
                                    exts: acc.exts, sample: Array(direct.prefix(40)))
             let level = Heur.protection(sig)

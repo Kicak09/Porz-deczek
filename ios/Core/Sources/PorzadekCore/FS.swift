@@ -100,6 +100,15 @@ public struct FS {
         #endif
     }
 
+    /// Przyjęcie pliku z zewnątrz („Udostępnij → Porządek”). Nigdy nie nadpisuje (zajęta nazwa → „(1)”).
+    /// `move` tylko dla własnej kopii aplikacji (Documents/Inbox); pliki z innych miejsc są kopiowane, oryginał zostaje.
+    public func importFile(from src: URL, to rel: String, move: Bool) throws -> String {
+        let dst = freePath(rel)
+        _ = try mkdirs(Util.parent(dst))
+        if move { try fm.moveItem(at: src, to: url(dst)) } else { try fm.copyItem(at: src, to: url(dst)) }
+        return dst
+    }
+
     /// Usuwa folder WYŁĄCZNIE gdy jest pusty (cofanie: foldery utworzone przez aplikację).
     public func removeEmptyDir(_ rel: String) -> Bool {
         guard isEmptyDir(rel) else { return false }

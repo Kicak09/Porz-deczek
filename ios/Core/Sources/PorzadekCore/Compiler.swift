@@ -13,13 +13,13 @@ public enum Compiler {
             return Compiled(bledy: ["reguly: \(describe(error))"], ostrzezenia: warnings, ops: [], hash: "")
         }
         let cards = Dictionary(uniqueKeysWithValues: scan.foldery.map { ($0.id, $0) })
-        let struktura = scan.struktura
+        let struktura = Util.allowedRoots(scan)
         var reserved = Set<String>()
 
         func celProblem(_ cel: String, folder: Bool) -> String? {
             if let p = Util.relProblem(cel) { return p }
             let parts = cel.split(separator: "/").map(String.init)
-            if let f = parts.first, !struktura.contains(f) { return "cel musi zaczynać się od folderu głównego (np. 00_INBOX)" }
+            if let f = parts.first, !struktura.contains(f) { return "cel musi zaczynać się od folderu głównego lub istniejącego folderu użytkownika" }
             if folder && parts.count < 2 { return "dla folderu podaj pełną ścieżkę z nazwą (min. 2 poziomy)" }
             return nil
         }

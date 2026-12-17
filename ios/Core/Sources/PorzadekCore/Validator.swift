@@ -72,7 +72,7 @@ public enum Validator {
         if let p = RuleText.templateProblem(cel) { rep.err(g, p); return }
         let parts = cel.split(separator: "/").map(String.init)
         if let first = parts.first, !struktura.contains(first) {
-            rep.err(g, "cel musi zaczynać się od folderu głównego (\(struktura.joined(separator: ", "))), a zaczyna się od „\(first)”." + hint(first, struktura))
+            rep.err(g, "cel musi zaczynać się od folderu głównego albo istniejącego folderu użytkownika (\(struktura.joined(separator: ", "))), a zaczyna się od „\(first)”." + hint(first, struktura))
         }
         if folder && parts.count < 2 {
             rep.err(g, "dla folderu cel to pełna nowa ścieżka razem z nazwą, np. 80_FOTOGRAFIA/2024/Nazwa_sesji (min. 2 poziomy)")
@@ -89,7 +89,7 @@ public enum Validator {
         if plan.skan_id != scan.skan_id {
             rep.err("skan_id", "plan dotyczy skanu „\(plan.skan_id)”, a wczytany jest „\(scan.skan_id)”")
         }
-        let struktura = scan.struktura
+        let struktura = Util.allowedRoots(scan)
         let cards = Dictionary(uniqueKeysWithValues: scan.foldery.map { ($0.id, $0) })
         let loose = Set(scan.luzne_pliki.map(\.id))
         var seen = Set<String>()

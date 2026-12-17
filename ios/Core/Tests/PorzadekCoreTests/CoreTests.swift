@@ -198,7 +198,7 @@ final class CoreTests: XCTestCase {
         for n in names {
             let t = try String(contentsOf: src.appendingPathComponent(n), encoding: .utf8)
             for bad in ["removeItem", "moveItem", "replaceItem", "trashItem", "copyItem", "unlink(", "rename("] where t.contains(bad) {
-                if n == "FS.swift" && (bad == "removeItem" || bad == "moveItem") { continue }
+                if n == "FS.swift" && (bad == "removeItem" || bad == "moveItem" || bad == "copyItem") { continue }
                 XCTFail("\(n) używa \(bad)")
             }
             if n == "FS.swift" {
