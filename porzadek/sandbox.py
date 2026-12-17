@@ -34,6 +34,7 @@ POBRANE = [
     ("umowa_najmu_2024.pdf", "2024-01-03 15:00"), ("cos_dziwnego.xyz", "2021-07-07 07:07"),
     ("Łódź_mapa_spaceru.pdf", "2025-04-10 10:10"), ("desktop.ini", "2024-01-01 00:00"),
     ("proba_wokalu.wav", "2024-03-01 18:00"), ("proba_wokalu.wav.asd", "2024-03-01 18:01"),
+    ("uchwyt_na_sluchawki.stl", "2025-01-20 20:00"),
 ]
 PULPIT = [
     ("skan.pdf", "2025-06-01 09:00"), ("Nowy dokument tekstowy.txt", "2025-01-01 10:00"),
@@ -78,7 +79,7 @@ def create() -> dict:
         _touch(os.path.join(dok, "stare_rzeczy", "zdjecia_z_telefonu", f"PXL_2022070{i}_1200.jpg"), f"2022-07-0{i} 12:00")
     _touch(os.path.join(dok, "stare_rzeczy", "inne", "cos.txt"), "2022-01-01 10:00")
     # 6) istniejący plik w celu → kolizja nazw
-    _touch(os.path.join(cel, "60_ADMIN_PRYWATNE", "Faktury", "2024", "faktura_2024_03.pdf"), "2024-03-12 10:00")
+    _touch(os.path.join(cel, "90_WAZNE_DOKUMENTY", "Faktury", "2024", "faktura_2024_03.pdf"), "2024-03-12 10:00")
 
     cfg = config.load()
     roots = [{"sciezka": os.path.join(src, "Pobrane"), "rola": "balagan"},
@@ -109,39 +110,41 @@ def example_plan(skan: dict) -> dict:
         "format": "porzadek.plan", "wersja": 1, "skan_id": skan["skan_id"],
         "opis": "Przykładowy plan piaskownicy",
         "foldery": [
-            f("Sesja_2024-06_Plener", "PRZENIES_W_CALOSCI", "50_FOTOGRAFIA/2024/2024-06_Plener",
+            f("Sesja_2024-06_Plener", "PRZENIES_W_CALOSCI", "80_FOTOGRAFIA/2024/2024-06_Plener",
               "Sesja RAW/JPG z jednego dnia"),
             f("Zin_Projekt", "ZOSTAW", why="Plik-kłódka"),
-            f("Strona_www", "PRZENIES_W_CALOSCI", "30_TWORCZOSC/Projekty/Strona_www", "Projekt kodu"),
-            f("narzedzie-main", "PRZENIES_W_CALOSCI", "30_TWORCZOSC/Projekty/narzedzie-main",
+            f("Strona_www", "PRZENIES_W_CALOSCI", "30_APLIKACJE/Strona_www", "Projekt kodu"),
+            f("narzedzie-main", "PRZENIES_W_CALOSCI", "30_APLIKACJE/narzedzie-main",
               "Repozytorium z GitHuba (ZIP) — tylko w całości"),
             f("Semestr_3_Antropologia", "PRZENIES_W_CALOSCI", "10_STUDIA/Semestr_3/Antropologia"),
             f("stare_rzeczy", "ROZPAKUJ", why="Mieszanina luźnych plików"),
-            f("stare_rzeczy/zdjecia_z_telefonu", "PRZENIES_W_CALOSCI", "50_FOTOGRAFIA/Telefon/2022-07"),
+            f("stare_rzeczy/zdjecia_z_telefonu", "PRZENIES_W_CALOSCI", "80_FOTOGRAFIA/Telefon/2022-07"),
         ],
         "reguly": [
             {"id": "R1", "nazwa": "Faktury i rachunki",
              "gdy": {"rozszerzenia": [".pdf"], "slowa": ["faktura", "rachunek"]},
-             "cel": "60_ADMIN_PRYWATNE/Faktury/{rok}"},
-            {"id": "R2", "nazwa": "Skany", "gdy": {"slowa": ["skan"]}, "cel": "60_ADMIN_PRYWATNE/Skany"},
+             "cel": "90_WAZNE_DOKUMENTY/Faktury/{rok}"},
+            {"id": "R2", "nazwa": "Skany", "gdy": {"slowa": ["skan"]}, "cel": "90_WAZNE_DOKUMENTY/Skany"},
             {"id": "R3", "nazwa": "E-booki", "gdy": {"rozszerzenia": [".epub", ".mobi"]},
-             "cel": "40_BIBLIOTEKA/_Nowe"},
+             "cel": "70_BIBLIOTEKA/_Nowe"},
             {"id": "R4", "nazwa": "Literatura PDF (autor_tytuł)",
              "gdy": {"rozszerzenia": [".pdf"], "regex": "^[A-ZŁŚŻ][a-ząćęłńóśźż]+_[A-ZŁŚŻ]"},
-             "cel": "40_BIBLIOTEKA/_Nowe"},
+             "cel": "70_BIBLIOTEKA/_Nowe"},
             {"id": "R5", "nazwa": "Studia", "gdy": {"slowa": ["wyklad", "kolokwium", "lektur"]},
              "cel": "10_STUDIA/_Luzne"},
             {"id": "R6", "nazwa": "Warsztaty", "gdy": {"slowa": ["warsztat"]}, "cel": "20_WARSZTATY/_Luzne/{rok}"},
             {"id": "R7", "nazwa": "Zdjęcia luzem", "gdy": {"rozszerzenia": [".jpg", ".jpeg", ".heic", ".png"]},
-             "cel": "50_FOTOGRAFIA/_Luzne/{rok}"},
-            {"id": "R9", "nazwa": "Nagrania", "gdy": {"rozszerzenia": [".wav"]}, "cel": "30_TWORCZOSC/Nagrania"},
-            {"id": "R8", "nazwa": "Instalatory", "gdy": {"rozszerzenia": [".exe", ".msi", ".dmg", ".pkg"]},
-             "cel": "_DO_PRZEJRZENIA/Instalatory"},
+             "cel": "80_FOTOGRAFIA/_Luzne/{rok}"},
+            {"id": "R9", "nazwa": "Nagrania", "gdy": {"rozszerzenia": [".wav"]}, "cel": "50_TWORCZOSC/Nagrania"},
+            {"id": "R10", "nazwa": "Druk 3D", "gdy": {"rozszerzenia": [".stl", ".3mf", ".gcode"]},
+             "cel": "40_PROJEKTY/Druk_3D"},
+            {"id": "R8", "nazwa": "Stare instalatory", "gdy": {"rozszerzenia": [".exe", ".msi", ".dmg", ".pkg"]},
+             "cel": "98_STARE_DO_USUNIECIA/Instalatory"},
         ],
         "domyslnie_dla_luznych": "00_INBOX/{zrodlo}",
         "wyjatki_plikow": [],
     }
     if umowa:
-        plan["wyjatki_plikow"].append({"id": umowa, "decyzja": "PRZENIES", "cel": "60_ADMIN_PRYWATNE/Umowy",
+        plan["wyjatki_plikow"].append({"id": umowa, "decyzja": "PRZENIES", "cel": "90_WAZNE_DOKUMENTY/Umowy",
                                        "uzasadnienie": "Umowa — dokument prywatny"})
     return plan

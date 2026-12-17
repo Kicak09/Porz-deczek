@@ -8,7 +8,7 @@ import sys
 import time
 
 APP_NAME = "Porządek"
-VERSION = "1.0.3"
+VERSION = "1.0.4"
 
 PKG_DIR = os.path.dirname(os.path.abspath(__file__))
 FROZEN = bool(getattr(sys, "frozen", False))  # wersja .exe / .app (PyInstaller)
@@ -25,9 +25,44 @@ def _default_data_dir() -> str:
     return os.path.expanduser("~/.local/share/porzadek")
 
 DEFAULT_STRUKTURA = [
+    "00_INBOX", "10_STUDIA", "20_WARSZTATY", "30_APLIKACJE", "40_PROJEKTY", "50_TWORCZOSC",
+    "60_ZABAWY", "70_BIBLIOTEKA", "80_FOTOGRAFIA", "90_WAZNE_DOKUMENTY",
+    "98_STARE_DO_USUNIECIA", "99_ARCHIWUM", "_DO_PRZEJRZENIA",
+]
+# Struktura z wersji ≤1.0.3 — jeśli użytkownik jej nie zmieniał, przechodzi na nową automatycznie.
+OLD_STRUKTURA = [
     "00_INBOX", "10_STUDIA", "20_WARSZTATY", "30_TWORCZOSC", "40_BIBLIOTEKA",
     "50_FOTOGRAFIA", "60_ADMIN_PRYWATNE", "99_ARCHIWUM", "_DO_PRZEJRZENIA",
 ]
+# Folder KANDYDATÓW do usunięcia. Aplikacja niczego nie usuwa — tylko odkłada; decyzję
+# o skasowaniu podejmuje człowiek ręcznie, po przejrzeniu.
+DO_USUNIECIA = "98_STARE_DO_USUNIECIA"
+
+OPISY_STRUKTURY = {
+    "00_INBOX": "rzeczy jeszcze nieprzydzielone (domyślne miejsce dla luźnych plików)",
+    "10_STUDIA": "studia: zajęcia, prace, notatki, administracja uczelni",
+    "20_WARSZTATY": "warsztaty psychologiczne: scenariusze, materiały, ćwiczenia, nagrania z warsztatów",
+    "30_APLIKACJE": "moje aplikacje i kod: repozytoria, projekty programistyczne, buildy (zawsze w całości)",
+    "40_PROJEKTY": "projekty fizyczne i techniczne: druk 3D (STL/3MF/G-code), elektronika, majsterkowanie",
+    "50_TWORCZOSC": "twórczość: muzyka, nagrania, teksty, grafika, wideo",
+    "60_ZABAWY": "zabawy i rozrywka: m.in. paczki filmów dialogowych, gry, memy",
+    "70_BIBLIOTEKA": "literatura: e-booki, artykuły, audiobooki, muzyka do słuchania",
+    "80_FOTOGRAFIA": "fotografia: sesje (RAW/JPG) w całości, zdjęcia z telefonu",
+    "90_WAZNE_DOKUMENTY": "ważne dokumenty: klucze, hasła, keystore, umowy, faktury, dokumenty tożsamości, zdrowie",
+    DO_USUNIECIA: "PROPOZYCJE do usunięcia: stare, nieużywane rzeczy (stare instalatory, duplikaty, "
+                  "nieudane pobrania). Aplikacja nic nie usuwa — tu tylko odkłada do ręcznej decyzji",
+    "99_ARCHIWUM": "archiwum: stare, ale warte zachowania",
+    "_DO_PRZEJRZENIA": "niejasne przypadki do ręcznego przejrzenia",
+}
+
+
+def struktura_dla(skan: dict | None = None) -> list[str]:
+    """Dozwolone foldery główne: aktualna konfiguracja + to, co było w skanie."""
+    out = list(load()["struktura"])
+    for x in (skan or {}).get("struktura") or []:
+        if x not in out:
+            out.append(x)
+    return out
 
 DEFAULT_CONFIG = {
     "cel_bazowy": "",
@@ -77,6 +112,8 @@ def load() -> dict:
                         cfg[k] = v
         except (OSError, ValueError):
             pass
+    if cfg.get("struktura") == OLD_STRUKTURA:
+        cfg["struktura"] = list(DEFAULT_STRUKTURA)
     lim = dict(DEFAULT_CONFIG["limity"])
     lim.update(cfg.get("limity") or {})
     cfg["limity"] = lim

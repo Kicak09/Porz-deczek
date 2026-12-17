@@ -341,7 +341,7 @@ function renderRows() {
         <div class="meta mono">${esc(r.rid)}</div>${prot}${r.info ? `<div class="meta">${esc(r.info)}</div>` : ""}</td>
       <td><select class="dec" data-i="${idx}">${opts.map((o) => `<option ${o === r.decyzja ? "selected" : ""}>${o}</option>`).join("")}</select>
         <div class="meta">${esc(r.zrodlo_decyzji || "")}</div></td>
-      <td><input class="cel" data-i="${idx}" value="${esc(r.cel || "")}" ${celEnabled ? "" : "disabled"} placeholder="${isFolder ? "np. 50_FOTOGRAFIA/2024/Nazwa" : "np. 00_INBOX"}"></td>
+      <td><input class="cel" data-i="${idx}" value="${esc(r.cel || "")}" ${celEnabled ? "" : "disabled"} placeholder="${isFolder ? "np. 80_FOTOGRAFIA/2024/Nazwa" : "np. 00_INBOX"}"></td>
       <td class="path"><div>${esc(r.z)}</div>${to ? `<div><span class="arrow">→</span> <span class="to ${r.kolizja ? "kolizja" : ""}">${esc(shortPath(to, base))}</span></div>` : ""}
         ${r.kolizja ? `<div class="meta" style="color:var(--warn)">kolizja nazwy — dodano sufiks</div>` : ""}${r.miedzy_dyskami ? `<div class="meta">kopia między dyskami + oryginał do kwarantanny</div>` : ""}</td>
       <td>${(r.powody || []).length ? `<ul class="reasons">${r.powody.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}${r.uzasadnienie ? `<div class="meta">AI: ${esc(r.uzasadnienie)}</div>` : ""}${unlock}</td>

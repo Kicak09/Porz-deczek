@@ -5,6 +5,7 @@ import difflib
 import json
 import re
 
+from . import config
 from . import rules as R
 from .fsutil import validate_rel
 
@@ -68,6 +69,10 @@ def check_cel(rep, gdzie, cel, struktura, folder: bool):
     return parts
 
 
+def _do_usuniecia(cel) -> bool:
+    return isinstance(cel, str) and cel.replace("\\", "/").strip("/").split("/")[0] == config.DO_USUNIECIA
+
+
 def validate_plan(plan, skan: dict) -> Report:
     rep = Report()
     if not isinstance(plan, dict):
@@ -83,7 +88,7 @@ def validate_plan(plan, skan: dict) -> Report:
     if plan.get("skan_id") != skan.get("skan_id"):
         rep.err("skan_id", f"plan dotyczy skanu „{plan.get('skan_id')}”, a wczytany jest "
                            f"„{skan.get('skan_id')}”")
-    struktura = skan.get("struktura") or []
+    struktura = config.struktura_dla(skan)
     cards = {c["id"]: c for c in skan["foldery"]}
     korzenie = {k["id"] for k in skan["korzenie"]}
     loose = {f["id"] for f in skan["luzne_pliki"]}
@@ -122,6 +127,10 @@ def validate_plan(plan, skan: dict) -> Report:
                 rep.err(f"{g}.cel", "PRZENIES_W_CALOSCI wymaga pola cel")
             else:
                 check_cel(rep, f"{g}.cel", f["cel"], struktura, folder=True)
+                if _do_usuniecia(f["cel"]) and (cards[fid].get("ochrona") in ("WYSOKA", "KLODKA")
+                                                or "KOD" in cards[fid].get("sygnaly", [])):
+                    rep.warn(f"{g}.cel", f"{fid} ma wysoką ochronę/kod, a trafia do "
+                                         f"{config.DO_USUNIECIA} — upewnij się, że to naprawdę śmieci")
         elif f.get("cel"):
             rep.warn(f"{g}.cel", f"decyzja {d} ignoruje pole cel")
 

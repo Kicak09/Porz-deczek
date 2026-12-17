@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import time
 import re
 from collections import Counter
 
@@ -91,12 +92,18 @@ def pre_signals(direct_names: list[str], subdir_names: list[str], atomic: set[st
     return sig
 
 
+STARE_LAT = 3
+
+
 def post_signals(sig: set[str], files_total: int, mt_min, mt_max, ext_total: Counter,
                  sample_names: list[str], folder_name: str = "") -> set[str]:
     sig = set(sig)
     if folder_name and REPO_NAME_RE.search(folder_name) and \
             any(e in SOURCE_EXT or e in CODE_EXT for e in ext_total):
         sig.add("KOD")  # np. „Onion-Desktop-Tools-0.0.9”, „projekt-main”
+    if files_total >= 1 and mt_max is not None and \
+            mt_max < (time.time() - STARE_LAT * 365.25 * 86400) * 10**9:
+        sig.add("STARE")  # nic w środku nie było zmieniane od STARE_LAT lat (tylko informacja)
     if files_total >= 10 and mt_min is not None and mt_max is not None:
         if (mt_max - mt_min) <= 3 * 86400 * 10**9:
             sig.add("JEDNORODNE_DATY")

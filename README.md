@@ -22,6 +22,29 @@ Dane aplikacji (skany, plany, historia, piaskownica) trafiają do `dane/` obok p
 
 **Zacznij od przycisku „Piaskownica”.** Tworzy on atrapy plików (bałagan, sesję RAW/JPG, folder z `_NIE_RUSZAJ.txt`, projekt kodu) i przykładowy plan, więc całą pętlę Skan → Plan → Wykonaj → Cofnij przećwiczysz bez dotykania prawdziwych plików.
 
+
+## Struktura docelowa (domyślna, do zmiany w Ustawieniach)
+
+| Folder | Co tam trafia |
+|---|---|
+| `00_INBOX` | rzeczy jeszcze nieprzydzielone |
+| `10_STUDIA` | studia |
+| `20_WARSZTATY` | warsztaty psychologiczne |
+| `30_APLIKACJE` | moje aplikacje i kod (repozytoria zawsze w całości) |
+| `40_PROJEKTY` | druk 3D, elektronika, majsterkowanie |
+| `50_TWORCZOSC` | muzyka, nagrania, teksty, grafika |
+| `60_ZABAWY` | paczki filmów dialogowych, gry, rozrywka |
+| `70_BIBLIOTEKA` | e-booki, artykuły, audiobooki, muzyka |
+| `80_FOTOGRAFIA` | sesje RAW/JPG, zdjęcia z telefonu |
+| `90_WAZNE_DOKUMENTY` | klucze, hasła, umowy, faktury, dokumenty |
+| `98_STARE_DO_USUNIECIA` | **propozycje** do usunięcia — aplikacja nic nie kasuje, decydujesz sam po przejrzeniu |
+| `99_ARCHIWUM` | stare, ale warte zachowania |
+| `_DO_PRZEJRZENIA` | niejasne przypadki |
+
+Foldery, w których nic nie zmieniło się od 3 lat, dostają w skanie sygnał `STARE` (podpowiedź dla AI).
+Jeśli plan kieruje do `98_STARE_DO_USUNIECIA` folder z kodem lub wysoką ochroną, podgląd pokazuje ostrzeżenie.
+Konfiguracja ze starą strukturą (≤1.0.3), jeśli nie była zmieniana, przechodzi na nową automatycznie.
+
 ## Gwarancje bezpieczeństwa
 
 - **Nic nie jest usuwane.** Kod nie zawiera `os.remove`, `shutil.rmtree` ani `shutil.move` dla plików użytkownika. Pilnuje tego test `TestStraznik`. Jedyny wyjątek przy cofaniu: `rmdir` **pustych** folderów, które aplikacja sama utworzyła.

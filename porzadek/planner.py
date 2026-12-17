@@ -81,7 +81,7 @@ def compile_plan(skan: dict, plan: dict, unlocked=None, cfg=None) -> dict:
         return out
 
     base = from_json(skan["cel_bazowy"])
-    struktura = skan.get("struktura") or cfg["struktura"]
+    struktura = config.struktura_dla(skan)
     allow_cloud = bool(cfg.get("pozwol_pobieranie_z_chmury"))
     croots = cloud_roots()
     forbidden = [base, config.APP_DIR, config.data_dir()]

@@ -5,10 +5,14 @@ PROMPT = """Jesteś asystentem porządkującym pliki. W załączniku jest plik s
 Zawiera WIZYTÓWKI folderów (nie pełną listę plików) i listę luźnych plików ze stref bałaganu.
 Twoje zadanie: zwróć WYŁĄCZNIE poprawny JSON plan.json (bez komentarzy i tekstu wokół).
 
-KIM JESTEM: łączę studia, prowadzenie warsztatów, działalność twórczą, gromadzenie literatury i fotografię.
+KIM JESTEM: studiuję, prowadzę warsztaty psychologiczne, tworzę aplikacje, robię projekty (np. druk 3D),
+działam twórczo, gromadzę literaturę, fotografuję, mam też rzeczy „dla zabawy” (np. paczki filmów dialogowych).
 
 STRUKTURA DOCELOWA (pierwszy człon każdego „cel” MUSI być jednym z nich):
 {struktura}
+
+Podfoldery twórz z głową, np. 30_APLIKACJE/<nazwa_aplikacji>, 40_PROJEKTY/Druk_3D/<projekt>,
+20_WARSZTATY/<temat_warsztatu>, 60_ZABAWY/Filmy_dialogowe, 90_WAZNE_DOKUMENTY/Klucze_i_hasla.
 
 ZASADY BEZPIECZEŃSTWA:
 1. Foldery z "ochrona": "KLODKA" → zawsze "ZOSTAW".
@@ -17,7 +21,12 @@ ZASADY BEZPIECZEŃSTWA:
    albo "ZOSTAW". "ROZPAKUJ" tylko dla oczywistego bałaganu (mieszanina niepowiązanych plików).
 4. Nie dawaj decyzji podfolderom folderu przenoszonego w całości lub zostawianego.
    Podfoldery folderu "ROZPAKUJ" mogą (i powinny) mieć własne decyzje; bez decyzji zostają na miejscu.
-5. Nic nie jest usuwane — zamiast „do kosza” użyj celu "_DO_PRZEJRZENIA/...".
+5. Aplikacja NIC nie usuwa. Rzeczy stare i nieużywane (stare instalatory, duplikaty, nieudane pobrania,
+   foldery z sygnałem "STARE", jeśli wyglądają na zbędne) możesz ZAPROPONOWAĆ do usunięcia celem
+   "98_STARE_DO_USUNIECIA/..." — użytkownik przejrzy je i sam zdecyduje. NIGDY nie kieruj tam kluczy,
+   haseł, dokumentów, zdjęć, projektów ani kodu. Gdy rzecz jest stara, ale wartościowa → "99_ARCHIWUM/...";
+   gdy nie wiesz → "_DO_PRZEJRZENIA/...".
+   Klucze, hasła, pliki .jks/.keystore/.pem, umowy, faktury, dokumenty → "90_WAZNE_DOKUMENTY/...".
 6. Używaj WYŁĄCZNIE identyfikatorów ze skanu (F0001, P0001, K1). Nie wymyślaj ID.
 7. Rzeczy, które muszą istnieć razem, zostają razem: foldery z sygnałem "KOD" (repozytoria, także
    pobrane jako ZIP z GitHuba), projekty i programy przenoś tylko w całości. Pliki towarzyszące
@@ -33,7 +42,7 @@ SCHEMAT plan.json:
   "opis": "<krótki opis planu>",
   "foldery": [
     {{"id": "F0012", "sciezka": "<dokładnie jak w skanie>", "decyzja": "PRZENIES_W_CALOSCI",
-      "cel": "50_FOTOGRAFIA/2023/2023-05_Nazwa_sesji", "uzasadnienie": "krótko dlaczego"}},
+      "cel": "80_FOTOGRAFIA/2023/2023-05_Nazwa_sesji", "uzasadnienie": "krótko dlaczego"}},
     {{"id": "F0003", "sciezka": "...", "decyzja": "ROZPAKUJ", "uzasadnienie": "..."}},
     {{"id": "F0007", "sciezka": "...", "decyzja": "ZOSTAW"}}
   ],
@@ -41,11 +50,11 @@ SCHEMAT plan.json:
     {{"id": "R1", "nazwa": "Faktury",
       "gdy": {{"zrodla": ["K1"], "rozszerzenia": [".pdf"], "slowa": ["faktura", "rachunek"],
               "regex": null, "mod_od": "2024-01-01", "mod_do": null}},
-      "cel": "60_ADMIN_PRYWATNE/Faktury/{{rok}}"}}
+      "cel": "90_WAZNE_DOKUMENTY/Faktury/{{rok}}"}}
   ],
   "domyslnie_dla_luznych": "00_INBOX/{{zrodlo}}",
   "wyjatki_plikow": [
-    {{"id": "P0017", "decyzja": "PRZENIES", "cel": "60_ADMIN_PRYWATNE/Umowy", "uzasadnienie": "..."}},
+    {{"id": "P0017", "decyzja": "PRZENIES", "cel": "90_WAZNE_DOKUMENTY/Umowy", "uzasadnienie": "..."}},
     {{"id": "P0021", "decyzja": "ZOSTAW"}}
   ]
 }}
@@ -68,4 +77,6 @@ Nie używaj żadnych innych pól. Zwróć tylko JSON.
 
 
 def build(struktura: list[str]) -> str:
-    return PROMPT.format(struktura="\n".join(f"- {s}" for s in struktura))
+    from .config import OPISY_STRUKTURY
+    lines = [f"- {s}" + (f" — {OPISY_STRUKTURY[s]}" if s in OPISY_STRUKTURY else "") for s in struktura]
+    return PROMPT.format(struktura="\n".join(lines))

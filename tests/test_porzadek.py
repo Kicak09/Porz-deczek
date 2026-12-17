@@ -10,7 +10,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from porzadek import config, executor, fsutil, journal, planner, sandbox, scanner, undo  # noqa: E402
+from porzadek import config, executor, fsutil, journal, planner, prompt_ai, sandbox, scanner, schemas, undo  # noqa: E402
 from porzadek.schemas import parse_text, validate_plan  # noqa: E402
 
 
@@ -62,7 +62,7 @@ class TestPelnaPetla(Base):
         kol = [r for r in k["wiersze"] if r["kolizja"]]
         self.assertGreaterEqual(len(kol), 2)
         self.assertTrue(all(" (1)" in r["do"] for r in kol))
-        istniejacy = os.path.join(self.root, "PORZADEK", "60_ADMIN_PRYWATNE", "Faktury", "2024", "faktura_2024_03.pdf")
+        istniejacy = os.path.join(self.root, "PORZADEK", "90_WAZNE_DOKUMENTY", "Faktury", "2024", "faktura_2024_03.pdf")
         mt = os.path.getmtime(istniejacy)
         executor.execute(k, "h")
         self.assertEqual(os.path.getmtime(istniejacy), mt)
@@ -342,6 +342,39 @@ class TestRazem(Base):
         k = self.compile()
         wav = next(r for r in k["wiersze"] if r["z"].endswith("proba_wokalu.wav"))
         asd = next(r for r in k["wiersze"] if r["z"].endswith("proba_wokalu.wav.asd"))
-        self.assertIn("30_TWORCZOSC/Nagrania", wav["do"])
+        self.assertIn("50_TWORCZOSC/Nagrania", wav["do"])
         self.assertEqual(os.path.dirname(asd["do"]), os.path.dirname(wav["do"]))
         self.assertIn("razem z", asd["zrodlo_decyzji"])
+
+
+class TestStruktura(Base):
+    def test_migracja_starej_struktury(self):
+        config.write_json_atomic(config.sub("konfiguracja.json"), {"struktura": config.OLD_STRUKTURA})
+        self.assertEqual(config.load()["struktura"], config.DEFAULT_STRUKTURA)
+        wlasna = ["00_INBOX", "MOJE", "_DO_PRZEJRZENIA"]
+        config.write_json_atomic(config.sub("konfiguracja.json"), {"struktura": wlasna})
+        self.assertEqual(config.load()["struktura"], wlasna)
+
+    def test_stary_skan_przyjmuje_nowe_foldery(self):
+        skan = json.loads(json.dumps(self.sb["skan"]))
+        skan["struktura"] = list(config.OLD_STRUKTURA)
+        plan = json.loads(json.dumps(self.sb["plan"]))
+        plan["foldery"][0]["cel"] = "60_ADMIN_PRYWATNE/stara_nazwa"   # stara nazwa ze skanu — dalej OK
+        rep = schemas.validate_plan(plan, skan)
+        self.assertEqual(rep.bledy, [])
+
+    def test_kod_do_usuniecia_ostrzega_i_stare_wykryte(self):
+        c = {x["sciezka"]: x for x in self.sb["skan"]["foldery"]}
+        self.assertIn("STARE", c["stare_rzeczy/zdjecia_z_telefonu"]["sygnaly"])
+        plan = json.loads(json.dumps(self.sb["plan"]))
+        for f in plan["foldery"]:
+            if f["sciezka"] == "narzedzie-main":
+                f["cel"] = "98_STARE_DO_USUNIECIA/narzedzie-main"
+        rep = schemas.validate_plan(plan, self.sb["skan"])
+        self.assertEqual(rep.bledy, [])
+        self.assertTrue(any("98_STARE_DO_USUNIECIA" in str(w) for w in rep.ostrzezenia))
+
+    def test_prompt_opisuje_foldery(self):
+        t = prompt_ai.build(config.DEFAULT_STRUKTURA)
+        self.assertIn("30_APLIKACJE — ", t)
+        self.assertIn("NIC nie usuwa", t)
