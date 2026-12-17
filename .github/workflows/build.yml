@@ -78,10 +78,11 @@ jobs:
           Get-ChildItem $desk, $start -Filter "*.lnk" | ForEach-Object { Write-Host "skrot: $($_.FullName)" }
           if (-not (Get-ChildItem $desk -Filter "Porz*.lnk")) { Write-Error "Brak skrotu na Pulpicie"; exit 1 }
           if (-not (Get-ChildItem $start -Filter "Porz*.lnk")) { Write-Error "Brak skrotu w menu Start"; exit 1 }
-          $sh = New-Object -ComObject WScript.Shell
-          $lnk = $sh.CreateShortcut((Get-ChildItem $desk -Filter "Porz*.lnk")[0].FullName)
-          Write-Host "skrot wskazuje: $($lnk.TargetPath)"
-          if ($lnk.TargetPath -ne $app) { Write-Error "Skrot wskazuje zly plik"; exit 1 }
+          $lf = (Get-ChildItem $desk -Filter "Porz*.lnk")[0]
+          $sa = New-Object -ComObject Shell.Application
+          $target = $sa.Namespace($lf.DirectoryName).ParseName($lf.Name).GetLink.Path
+          Write-Host "skrot wskazuje: $target"
+          if ($target -ne $app) { Write-Error "Skrot wskazuje zly plik"; exit 1 }
           $r = Start-Process -FilePath $app -ArgumentList "--bez-przegladarki","--port","8798","--dane","$env:RUNNER_TEMP\dane2" -PassThru
           $ok = $false
           for ($i = 0; $i -lt 40; $i++) {
