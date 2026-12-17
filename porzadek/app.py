@@ -43,5 +43,28 @@ def main(argv=None):
         httpd.server_close()
 
 
+def run():
+    """Start z obsługą błędów: w wersji .exe okno nie znika, a błąd trafia do pliku."""
+    try:
+        main()
+    except SystemExit:
+        raise
+    except BaseException:  # noqa: BLE001
+        import traceback
+        txt = traceback.format_exc()
+        print("\nBŁĄD URUCHOMIENIA:\n" + txt)
+        try:
+            from . import config
+            p = os.path.join(config.data_dir(), "blad_uruchomienia.log")
+            with open(p, "a", encoding="utf-8") as f:
+                f.write(txt + "\n")
+            print(f"Zapisano szczegóły do: {p}")
+        except Exception:  # noqa: BLE001
+            pass
+        if getattr(sys, "frozen", False):
+            input("Naciśnij Enter, aby zamknąć…")
+        sys.exit(1)
+
+
 if __name__ == "__main__":
-    main()
+    run()

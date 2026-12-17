@@ -13,7 +13,7 @@ Działa w 100% lokalnie. Interfejs otwiera się w przeglądarce pod `127.0.0.1` 
 
 | System | Jak |
 |---|---|
-| Windows, wersja .exe | Pobierz `Porzadek-Windows.zip` z zakładki **Actions** (artefakt) lub **Releases**, rozpakuj i uruchom `Porzadek.exe`. Opcjonalnie: `instalator\instaluj_windows.bat` utworzy skrót na Pulpicie i w menu Start. |
+| Windows (zalecane) | Z zakładki **Releases** pobierz `Porzadek-Instalator-X.Y.Z.exe` i uruchom. Instalator nie wymaga uprawnień administratora, nie wymaga Pythona i tworzy skróty na Pulpicie oraz w menu Start (z deinstalatorem). Wersja przenośna: `Porzadek-Windows-przenosny-X.Y.Z.zip` (najpierw wypakuj, potem `Porzadek.exe`). |
 | Windows z Pythonem | Dwuklik `Uruchom_Porzadek.bat` |
 | macOS | Dwuklik `Uruchom_Porzadek.command` (za pierwszym razem: prawy klik → Otwórz) |
 | Dowolny system | `python uruchom.py` (opcje: `--port 8765`, `--bez-przegladarki`, `--dane ŚCIEŻKA`) |
@@ -69,4 +69,4 @@ porzadek/
 tests/           python -m unittest discover -s tests -v
 ```
 
-Na każdym pushu GitHub Actions uruchamia testy na Windows, macOS i Linuksie (Python 3.10 i 3.13) i buduje `Porzadek.exe` oraz wersję dla macOS. Tag `v*` tworzy Release z gotowymi paczkami.
+Na każdym pushu GitHub Actions uruchamia testy na Windows, macOS i Linuksie (Python 3.10 i 3.13), buduje program dla Windows, sprawdza, że `Porzadek.exe` naprawdę startuje, tworzy instalator (Inno Setup) i publikuje go w Releases w wersji z `porzadek/config.py`.

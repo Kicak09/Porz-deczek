@@ -28,15 +28,8 @@ jobs:
           PYTHONUTF8: "1"
         run: python -m unittest discover -s tests -v
 
-  exe:
-    strategy:
-      matrix:
-        include:
-          - os: windows-latest
-            name: Porzadek-Windows
-          - os: macos-latest
-            name: Porzadek-macOS
-    runs-on: ${{ matrix.os }}
+  windows:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -47,36 +40,41 @@ jobs:
           PYTHONUTF8: "1"
         run: python -m unittest discover -s tests
       - run: python -m pip install pyinstaller==6.11.1
-      - name: Budowanie (Windows)
-        if: runner.os == 'Windows'
-        run: pyinstaller --noconfirm --onefile --console --name Porzadek --add-data "porzadek/web;porzadek/web" uruchom.py
-      - name: Budowanie (macOS)
-        if: runner.os == 'macOS'
-        run: pyinstaller --noconfirm --onefile --console --name Porzadek --add-data "porzadek/web:porzadek/web" uruchom.py
-      - name: Paczka
-        shell: bash
+      - name: Budowanie programu (folder, rzadziej blokowany przez antywirusy)
+        run: pyinstaller --noconfirm --onedir --console --name Porzadek --add-data "porzadek/web;porzadek/web" uruchom.py
+      - name: Test dymny - czy Porzadek.exe naprawde startuje i serwuje interfejs
+        shell: pwsh
         run: |
-          mkdir -p paczka/instalator
-          cp dist/Porzadek* paczka/
-          cp README.md paczka/
-          cp instalator/* paczka/instalator/
-          cd paczka && 7z a ../${{ matrix.name }}.zip . >/dev/null 2>&1 || zip -r ../${{ matrix.name }}.zip .
+          $p = Start-Process -FilePath "dist\Porzadek\Porzadek.exe" -ArgumentList "--bez-przegladarki","--port","8799","--dane","$env:RUNNER_TEMP\dane" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 30; $i++) {
+            Start-Sleep -Seconds 1
+            try { $r = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:8799/static/style.css"; if ($r.StatusCode -eq 200) { $ok = $true; break } } catch {}
+          }
+          Stop-Process -Id $p.Id -Force
+          if (-not $ok) { Write-Error "Porzadek.exe nie odpowiada"; exit 1 }
+          Write-Host "Porzadek.exe dziala."
+      - name: Instalator (Inno Setup)
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path porzadek\config.py -Pattern 'VERSION = "(.+)"').Matches[0].Groups[1].Value
+          "WERSJA=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" instalator\porzadek.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Compress-Archive -Path dist\Porzadek\* -DestinationPath "dist\Porzadek-Windows-przenosny-$v.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}
-          path: ${{ matrix.name }}.zip
-      - name: Release (tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: ${{ matrix.name }}.zip
-      - name: Release (wersja z pliku config.py, przy pushu na main)
-        if: github.ref == 'refs/heads/main'
+          name: Porzadek-Windows
+          path: |
+            dist/Porzadek-Instalator-*.exe
+            dist/Porzadek-Windows-przenosny-*.zip
+      - name: Release
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          V=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' porzadek/config.py | tr -d '\r')
-          gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --target "$GITHUB_SHA" --title "Porządek $V" --notes "Gotowe paczki: Porzadek-Windows.zip (Porzadek.exe, nie wymaga Pythona) i Porzadek-macOS.zip." || true
-          sleep 3
-          gh release upload "v$V" "${{ matrix.name }}.zip" --clobber
+          V="$WERSJA"
+          gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --target "$GITHUB_SHA" --title "Porządek $V" --notes "Windows: pobierz Porzadek-Instalator-$V.exe i uruchom (bez uprawnień administratora; tworzy skróty na Pulpicie i w menu Start). Wersja przenośna: Porzadek-Windows-przenosny-$V.zip (wypakuj i uruchom Porzadek.exe)."
+          gh release upload "v$V" dist/Porzadek-Instalator-$V.exe "dist/Porzadek-Windows-przenosny-$V.zip" --clobber

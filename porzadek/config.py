@@ -8,7 +8,7 @@ import sys
 import time
 
 APP_NAME = "Porządek"
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 
 PKG_DIR = os.path.dirname(os.path.abspath(__file__))
 FROZEN = bool(getattr(sys, "frozen", False))  # wersja .exe / .app (PyInstaller)
