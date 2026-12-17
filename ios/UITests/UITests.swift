@@ -13,8 +13,14 @@ final class UITests: XCTestCase {
 
     func reach(_ e: XCUIElement, _ what: String, timeout: Double = 20) {
         XCTAssertTrue(e.waitForExistence(timeout: timeout), "nie znaleziono: \(what)")
+        // Przewiń, aż element będzie w górnej części ekranu (nie pod pływającym paskiem zakładek).
+        let h = app.windows.firstMatch.frame.height
         var n = 0
-        while !e.isHittable && n < 8 { app.swipeUp(); n += 1 }
+        while (!e.isHittable || e.frame.maxY > h * 0.72) && n < 10 {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32)))
+            usleep(400_000); n += 1
+        }
         XCTAssertTrue(e.isHittable, "niedostępne: \(what)")
     }
 
