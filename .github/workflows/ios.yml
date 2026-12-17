@@ -13,12 +13,18 @@ permissions:
 
 jobs:
   ios:
-    runs-on: macos-15
+    # Runnery macOS ARM bywają niedostępne — próbujemy kilku typów naraz; wystarczy jeden.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-13, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Xcode
         run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | grep -v beta | sort -V | tail -1)"
           xcodebuild -version
       - name: Testy rdzenia
         working-directory: ios/Core
@@ -48,7 +54,7 @@ jobs:
           ls -la out
       - uses: actions/upload-artifact@v4
         with:
-          name: PorzadekMobile-ipa
+          name: PorzadekMobile-ipa-${{ matrix.runner }}
           path: ios/out/*.ipa
       - name: Wydanie
         if: github.event_name != 'pull_request'
@@ -56,5 +62,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           T="mobile-v$V"
-          gh release view "$T" >/dev/null 2>&1 || gh release create "$T" --target "$GITHUB_SHA" --title "Porządek Mobile $V (iPhone/iPad)" --notes "Plik .ipa bez podpisu — instalacja przez Sideloadly (podpisuje go Twoim Apple ID). Darmowe Apple ID: aplikację trzeba odświeżać co 7 dni (Sideloadly robi to automatycznie)."
+          gh release view "$T" >/dev/null 2>&1 || gh release create "$T" --target "$GITHUB_SHA" --title "Porządek Mobile $V (iPhone/iPad)" --notes "Plik .ipa bez podpisu — instalacja przez Sideloadly (podpisuje go Twoim Apple ID). Darmowe Apple ID: aplikację trzeba odświeżać co 7 dni (Sideloadly robi to automatycznie)." || true
           gh release upload "$T" "ios/out/PorzadekMobile-$V.ipa" --clobber
