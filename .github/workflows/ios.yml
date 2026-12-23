@@ -1,11 +1,7 @@
 name: iOS (Porządek Mobile)
 
 on:
-  push:
-    branches: [main]
-    paths: ["ios/**", ".github/workflows/ios.yml"]
-  pull_request:
-    paths: ["ios/**", ".github/workflows/ios.yml"]
+  # Tylko ręcznie (Actions → Run workflow): macOS to najdroższe maszyny w Actions.
   workflow_dispatch:
 
 permissions:

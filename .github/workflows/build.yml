@@ -1,12 +1,9 @@
 name: Testy i budowanie
 
 on:
+  # Tylko ręcznie (Actions → Run workflow) albo po dodaniu tagu v*, żeby nie zużywać Actions przy każdej zmianie.
   push:
-    branches: [main]
     tags: ["v*"]
-    paths-ignore: ["ios/**", ".github/workflows/ios.yml"]
-  pull_request:
-    paths-ignore: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
 permissions:
