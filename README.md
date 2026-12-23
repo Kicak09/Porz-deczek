@@ -94,4 +94,4 @@ porzadek/
 tests/           python -m unittest discover -s tests -v
 ```
 
-Na każdym pushu GitHub Actions uruchamia testy na Windows, macOS i Linuksie (Python 3.10 i 3.13), buduje program dla Windows, sprawdza, że `Porzadek.exe` naprawdę startuje, tworzy instalator (Inno Setup) i publikuje go w Releases w wersji z `porzadek/config.py`.
+Po ręcznym uruchomieniu (Actions → „Testy i budowanie” → Run workflow) albo po dodaniu tagu `v*` GitHub Actions uruchamia testy na Windows, macOS i Linuksie (Python 3.10 i 3.13), buduje program dla Windows, sprawdza, że `Porzadek.exe` naprawdę startuje, tworzy instalator (Inno Setup) i publikuje go w Releases w wersji z `porzadek/config.py`.
